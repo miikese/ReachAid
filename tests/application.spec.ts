@@ -356,8 +356,11 @@ test("verified representative submits draft and independent operator reviews evi
     "/explore/?q=" + encodeURIComponent(serviceName) + "&city=Otukpo",
   );
   await page.getByRole("link", { name: serviceName, exact: true }).click();
+  await expect(page).toHaveURL(/\/service\/\?id=/);
   await expect(
-    page.getByText("Verified information", { exact: true }),
+    page
+      .locator(".trust-passport")
+      .getByText("Verified information", { exact: true }),
   ).toBeVisible();
   const response = await page.request.get(
     "/api/v1/services/" + new URL(page.url()).searchParams.get("id"),
