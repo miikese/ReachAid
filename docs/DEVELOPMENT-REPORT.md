@@ -46,7 +46,7 @@ The Dockerfile is provided, but Docker-capable image validation is unavailable i
 
 ## Git and deployment status
 
-Repository: private `miikese/ReachAid`. Development branch: `feat/project-foundation`. The exact source commit and pull request are recorded by the GitHub push and in the continuation file; inspect `git log -1` for the current local commit. The separately created `ReachAid-s` repository was left untouched.
+Repository: private `miikese/ReachAid`. Development branch: `feat/project-foundation`. Verified implementation commit: `71d588090fc34de18e35d4d4d743cbc0a64900c4`. Pull request: [https://github.com/miikese/ReachAid/pull/1](https://github.com/miikese/ReachAid/pull/1). A documentation follow-up records the final handoff; inspect `git log -1` for that current commit. The separately created `ReachAid-s` repository was left untouched.
 
 Local application: http://127.0.0.1:3200/. A working, temporary HTTPS demo is shared through Cloudflare Quick Tunnel; its current URL is in ignored `.runtime/preview.json`. It uses the same persistent local database and a dedicated HTTPS-origin backend on port 3201. This preview requires the computer and tunnel to remain running and changes URL when restarted. It is not permanent production hosting. See the deployment runbook for restart/stop commands and the permanent-host requirements.
 

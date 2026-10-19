@@ -2,7 +2,7 @@
 
 ## Working state
 
-Standalone application: `/home/student/reachaid`. Branch: `feat/project-foundation`. Private GitHub repository: `miikese/ReachAid`, initialized from root commit `c515670fa83a3ad27dfecfcf9687903b72464a7f`; the development branch exists. Full source push and PR are being finalized in this execution. The similarly named `ReachAid-s` repository was not modified. Inspect `git log -1` and the remote feature branch for the final implementation commit.
+Standalone application: `/home/student/reachaid`. Branch: `feat/project-foundation`. Private GitHub repository: `miikese/ReachAid`, initialized from root commit `c515670fa83a3ad27dfecfcf9687903b72464a7f`; the development branch exists. The complete source is pushed. Verified implementation commit: `71d588090fc34de18e35d4d4d743cbc0a64900c4`. Pull request: https://github.com/miikese/ReachAid/pull/1. A small documentation follow-up records these results; use `git log -1` for its final commit. The similarly named `ReachAid-s` repository was not modified. Inspect `git log -1` and the remote feature branch for the final implementation commit.
 
 Implemented: Next.js static frontend, Go modular API, real PostgreSQL/PostGIS schema, search, Trust Passport, HelpPath, private reports, accounts, organization drafts, independent reviews, moderation/audit, bounded aggregate coverage, PWA, operator tools and documentation. All seeded organizations are explicitly fictional and separated from production mode. The directory is open to guests; administrator tools require sign-in.
 
@@ -24,7 +24,7 @@ The official cloudflared 2026.10.1 download was verified against its published S
 
 ## Exact next tasks
 
-1. Finish the source push and private PR; all six browser workflows and HTTPS owner checks have passed. Local test defaults allow 120 seconds for long workflows; the low-memory offline rerun used a 240-second override.
+1. Review PR #1 and check its GitHub CI; all six local browser workflows and HTTPS owner checks have passed. Local test defaults allow 120 seconds for long workflows; the low-memory offline rerun used a 240-second override.
 2. Check GitHub CI on the pushed branch. A private repository must be fetched through authenticated GitHub tools or a user-configured Git credential helper; shell GitHub credentials are unavailable. Exact GitHub commit objects can be read through the authenticated Git data API when needed.
 3. Next implementation module: controlled ownership claims and independent approval of proposed service changes; then real email delivery, stronger privileged authentication, hosting/recovery validation and controlled real-provider onboarding.
 4. Keep deployment status honest: temporary feedback access works independently of the permanent production release gates. No real assistance directory, legal compliance or certification is claimed.
