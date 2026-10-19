@@ -1,0 +1,467 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { readFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+const password = "A long unique E2E fixture passphrase";
+test("guest discovery, Trust Passport, HelpPath, correction and mobile navigation", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", {
+      name: "The right help shouldn’t be hard to find.",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Fictional services for testing.", { exact: false }),
+  ).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "What support are you looking for?" })
+    .fill("care");
+  await page.getByRole("button", { name: "Find support", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Find your next step." }),
+  ).toBeVisible();
+  await expect(page.locator(".service-card").first()).toBeVisible();
+  await page.locator(".service-card h3 a").first().click();
+  await expect(page.locator(".passport-title")).toBeVisible();
+  await expect(
+    page.getByText("Availability confirmed", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("link", { name: "Report an issue", exact: true })
+    .click();
+  await page.getByLabel("What needs checking?").selectOption("phone");
+  await page
+    .getByLabel("What did you notice? (optional)")
+    .fill("Factual fixture report " + Date.now());
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await expect(
+    page.getByText("Your report has been received for review.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await page.goto("/help-path/");
+  await page.getByLabel("Maternal & child health", { exact: true }).check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("City or area", { exact: true }).fill("Otukpo");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Find my options", exact: true })
+    .click();
+  await expect(page.locator(".service-card")).toHaveCount(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Find support", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Find your next step." }),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
+    .toBe(true);
+  expect(errors).toEqual([]);
+});
+test("registration, saved services, access boundaries, export and deletion", async ({
+  page,
+}) => {
+  const name = "Fixture resident",
+    email = "e2e-" + Date.now() + "@example.test";
+  await page.goto("/register/");
+  await page.getByLabel("Your name", { exact: true }).fill(name);
+  await page.getByLabel("Email address", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("checkbox").check();
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Hello, " + name + "." }),
+  ).toBeVisible();
+  await page.goto("/explore/");
+  await page.locator(".service-card h3 a").first().click();
+  await page.getByRole("button", { name: "Save service", exact: true }).click();
+  await expect(
+    page.getByText("Saved to your account.", { exact: true }),
+  ).toBeVisible();
+  await page.goto("/dashboard/saved/");
+  await expect(page.locator(".service-card")).toHaveCount(1);
+  const forbidden = await page.request.get("/api/v1/admin/overview");
+  expect(forbidden.status()).toBe(403);
+  const me = await page.request.get("/api/v1/auth/me");
+  const { user } = await me.json();
+  const escalation = await page.request.post("/api/v1/provider/organizations", {
+    headers: {
+      Origin: "http://127.0.0.1:3200",
+      "X-ReachAid-Request": "1",
+      "X-CSRF-Token": user.csrf,
+    },
+    data: {
+      name: "Cannot claim before verification",
+      description: "Unverified account test.",
+      website: "",
+    },
+  });
+  expect(escalation.status()).toBe(403);
+  await page.goto("/dashboard/privacy/");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export my account data" }).click();
+  expect((await download).suggestedFilename()).toBe("reachaid-account.json");
+  await page.getByLabel("Current password").fill(password);
+  await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await page
+    .getByRole("button", { name: "Permanently delete my account" })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "The right help shouldn’t be hard to find.",
+    }),
+  ).toBeVisible();
+  expect(
+    (await (await page.request.get("/api/v1/auth/me")).json()).user,
+  ).toBeNull();
+});
+test("operator sees real queues, aggregate counts and protected evidence workflow", async ({
+  page,
+}) => {
+  const c = existsSync(".runtime/operator.json")
+    ? JSON.parse(readFileSync(".runtime/operator.json", "utf8"))
+    : {
+        email: process.env.E2E_OPERATOR_EMAIL,
+        password: process.env.E2E_OPERATOR_PASSWORD,
+      };
+  expect(c.email).toBeTruthy();
+  await page.goto("/login/?next=/admin/");
+  await page.getByLabel("Email address", { exact: true }).fill(c.email);
+  await page.getByLabel("Password", { exact: true }).fill(c.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByText("REACHAID OPERATIONS", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "Make the gaps visible. Keep people private.",
+    }),
+  ).toBeVisible();
+  const me = await (await page.request.get("/api/v1/auth/me")).json();
+  await page.request.post("/api/v1/listing-reports", {
+    headers: {
+      Origin: "http://127.0.0.1:3200",
+      "X-ReachAid-Request": "1",
+      "X-CSRF-Token": me.user.csrf,
+    },
+    data: {
+      service_id: "d1000000-0000-4000-8000-000000000001",
+      category: "other",
+      description: "Operator review fixture " + Date.now(),
+    },
+  });
+  await page
+    .getByRole("link", { name: "Community Signal", exact: true })
+    .click();
+  await expect(page.locator(".record-list article").first()).toBeVisible();
+  await page
+    .locator(".review-form")
+    .first()
+    .getByRole("combobox", { name: "Decision", exact: true })
+    .selectOption("resolved");
+  await page
+    .locator(".review-form")
+    .first()
+    .getByLabel("Documented reason")
+    .fill(
+      "Reviewed the fictional test report; no real service details changed.",
+    );
+  await page
+    .locator(".review-form")
+    .first()
+    .getByRole("button", { name: "Record decision", exact: false })
+    .click();
+  await expect(
+    page.getByText("Review decision saved with an audit record."),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Audit log", exact: true }).click();
+  await expect(
+    page.getByText("report.resolution", { exact: true }).first(),
+  ).toBeVisible();
+});
+test("keyboard access, theme persistence, responsive layout and automated accessibility", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Skip to content" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Use dark theme" }).click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Use light theme" }).click();
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(
+    result.violations.map((v) => ({
+      id: v.id,
+      description: v.description,
+      nodes: v.nodes.map((n) => n.target),
+    })),
+  ).toEqual([]);
+  await page.screenshot({
+    path: ".runtime/reachaid-desktop.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: ".runtime/reachaid-mobile.png",
+    fullPage: true,
+  });
+});
+
+test("verified representative submits draft and independent operator reviews evidence", async ({
+  page,
+  browser,
+}) => {
+  const email = "provider-" + Date.now() + "@example.test",
+    name = "Fixture provider";
+  await page.goto("/register/");
+  await page.getByLabel("Your name", { exact: true }).fill(name);
+  await page.getByLabel("Email address", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("checkbox").check();
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Hello, " + name + "." }),
+  ).toBeVisible();
+  // Operator-only capture is a local test fixture, never an application endpoint.
+  const captured = process.env.CI
+    ? execFileSync("go", ["run", "./cmd/ops", "mail"], {
+        cwd: "services/api",
+        encoding: "utf8",
+      })
+    : execFileSync("python3", ["scripts/local.py", "ops", "mail"], {
+        encoding: "utf8",
+      });
+  const line = captured
+    .split("\n")
+    .find((line) => line.startsWith(email + " email "));
+  expect(line).toBeTruthy();
+  const mail = JSON.parse(line!.slice((email + " email ").length));
+  await page.goto(mail.url);
+  await page
+    .getByRole("button", { name: "Confirm email", exact: true })
+    .click();
+  await expect(
+    page.getByText("Your account has been updated.", { exact: false }),
+  ).toBeVisible();
+  await page.goto("/provider/");
+  await page.getByRole("button", { name: "Organization", exact: true }).click();
+  await page
+    .getByLabel("Organization name", { exact: true })
+    .fill("DEMO — E2E organization " + Date.now());
+  await page
+    .getByLabel("What does your organization do?")
+    .fill("Fictional community organization for end-to-end validation only.");
+  await page
+    .getByRole("button", { name: "Create private draft", exact: false })
+    .click();
+  await expect(
+    page.getByText("Draft organisation created.", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Services", exact: true }).click();
+  const serviceName = "DEMO — E2E healthcare " + Date.now();
+  await page.getByLabel("Service name", { exact: true }).fill(serviceName);
+  await page
+    .getByLabel("Service description", { exact: true })
+    .fill(
+      "Fictional healthcare information for automated end-to-end testing only.",
+    );
+  await page
+    .getByRole("button", { name: "Save service draft", exact: false })
+    .click();
+  await expect(
+    page.getByText("Service draft saved.", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Verification", exact: true }).click();
+  await page
+    .getByLabel("Public evidence URL")
+    .fill("https://example.test/e2e-evidence");
+  await page
+    .getByLabel("Private review note")
+    .fill(
+      "Fictional evidence reference; this note is restricted to authorized reviewers.",
+    );
+  await page
+    .getByRole("button", {
+      name: "Submit for independent review",
+      exact: false,
+    })
+    .click();
+  await expect(
+    page.getByText("Evidence submitted privately", { exact: false }),
+  ).toBeVisible();
+  const c = existsSync(".runtime/operator.json")
+    ? JSON.parse(readFileSync(".runtime/operator.json", "utf8"))
+    : {
+        email: process.env.E2E_OPERATOR_EMAIL,
+        password: process.env.E2E_OPERATOR_PASSWORD,
+      };
+  const admin = await browser.newContext();
+  const reviewer = await admin.newPage();
+  await reviewer.goto(
+    "http://127.0.0.1:3200/login/?next=/admin/verifications/",
+  );
+  await reviewer.getByLabel("Email address", { exact: true }).fill(c.email);
+  await reviewer.getByLabel("Password", { exact: true }).fill(c.password);
+  await reviewer.getByRole("button", { name: "Sign in", exact: true }).click();
+  const card = reviewer.locator(".record-list article").filter({
+    has: reviewer.getByRole("heading", { name: serviceName, exact: true }),
+  });
+  await expect(card).toBeVisible();
+  await card
+    .getByRole("combobox", { name: "Decision", exact: true })
+    .selectOption("approved");
+  await card
+    .getByLabel("Documented reason")
+    .fill(
+      "Fictional test evidence independently reviewed; no real facility is represented.",
+    );
+  await card.getByRole("checkbox").check();
+  await card
+    .getByRole("button", { name: "Record decision", exact: false })
+    .click();
+  await expect(
+    reviewer.getByText("Review decision saved with an audit record."),
+  ).toBeVisible();
+  await page.goto(
+    "/explore/?q=" + encodeURIComponent(serviceName) + "&city=Otukpo",
+  );
+  await page.getByRole("link", { name: serviceName, exact: true }).click();
+  await expect(page).toHaveURL(/\/service\/\?id=/);
+  await expect(
+    page
+      .locator(".trust-passport")
+      .getByText("Verified information", { exact: true }),
+  ).toBeVisible();
+  const response = await page.request.get(
+    "/api/v1/services/" + new URL(page.url()).searchParams.get("id"),
+  );
+  expect(await response.text()).not.toContain("this note is restricted");
+  await admin.close();
+});
+
+test("offline public listings require opt-in, show sync time and exclude account data", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/register/");
+  await page.getByLabel("Your name", { exact: true }).fill("Offline fixture");
+  await page
+    .getByLabel("Email address", { exact: true })
+    .fill("offline-" + Date.now() + "@example.test");
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("checkbox").check();
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Hello, Offline fixture." }),
+  ).toBeVisible();
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.goto("/dashboard/privacy/");
+  await page.reload();
+  await page
+    .getByRole("checkbox", {
+      name: "Keep previously viewed public listings offline on this device",
+    })
+    .check();
+  await page.goto("/explore/");
+  await page.locator(".service-card h3 a").first().click();
+  await expect(page.locator(".passport-title")).toBeVisible();
+  const id = new URL(page.url()).searchParams.get("id");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async (id) =>
+          !!(await (
+            await caches.open("reachaid-public-v1")
+          ).match("/api/v1/services/" + id)),
+        id,
+      ),
+    )
+    .toBe(true);
+  const cached = await page.evaluate(async () => {
+    const names = await caches.keys();
+    return (
+      await Promise.all(
+        names.map(async (name) =>
+          (await (await caches.open(name)).keys()).map(
+            (r) => new URL(r.url).pathname,
+          ),
+        ),
+      )
+    ).flat();
+  });
+  expect(
+    cached.some(
+      (path) =>
+        path.startsWith("/api/v1/auth/") ||
+        path.startsWith("/api/v1/users/") ||
+        path.startsWith("/dashboard/"),
+    ),
+  ).toBe(false);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(
+    page.getByText("Offline copy: information may have changed.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("Last synced", { exact: false })).toBeVisible();
+  await expect(page.locator(".passport-title")).toBeVisible();
+  await context.setOffline(false);
+  await page.goto("/dashboard/privacy/");
+  await page
+    .getByRole("checkbox", {
+      name: "Keep previously viewed public listings offline on this device",
+    })
+    .uncheck();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async () => !(await caches.keys()).includes("reachaid-public-v1"),
+      ),
+    )
+    .toBe(true);
+  const me = await (await page.request.get("/api/v1/auth/me")).json();
+  const response = await page.request.delete("/api/v1/users/me", {
+    headers: {
+      Origin: "http://127.0.0.1:3200",
+      "X-ReachAid-Request": "1",
+      "X-CSRF-Token": me.user.csrf,
+    },
+    data: { password, confirmation: "DELETE" },
+  });
+  expect(response.status()).toBe(200);
+});

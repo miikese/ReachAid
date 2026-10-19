@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: reachaid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique database password}
+      POSTGRES_DB: reachaid
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U reachaid -d reachaid']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  app:
+    build: .
+    profiles: ['app']
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgres://reachaid:${POSTGRES_PASSWORD}@db:5432/reachaid?sslmode=disable
+      RATE_LIMIT_SECRET: ${RATE_LIMIT_SECRET:?Set a random rate-limit secret}
+      PUBLIC_ORIGIN: http://127.0.0.1:3200
+      LISTEN_ADDR: 0.0.0.0:8080
+      WEB_DIR: /app/web
+      DEMO_MODE: 'false'
+    ports:
+      - '127.0.0.1:3200:8080'
+volumes:
+  database:
