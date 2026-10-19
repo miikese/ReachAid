@@ -1,0 +1,11 @@
+# Validation strategy and evidence
+
+Go unit suites cover Argon2id/password validation, token entropy, time-zone-aware opening schedules, overdue verification, safe references, independent review rules and report state transitions.
+
+The real PostgreSQL/PostGIS integration suite uses an explicitly named isolated `reachaid_test` database. It drops/recreates only that fixture schema and refuses a non-test database URL. It applies migrations twice, checks guest and staff boundaries, unverified-provider restrictions, unpublished-record exclusion, private-evidence serialization, independent review/self-approval, PostGIS distance/cost search, bounded input, SQL injection-shaped search, cross-organization writes, report deduplication, audit immutability, CSRF, session expiry, demo exclusion and concurrent bookmark uniqueness. It is run with the race detector and followed by go vet.
+
+Frontend tests check stable query encoding and explicit unknown/review labels. Playwright tests guest search/detail/report, HelpPath, registration, bookmarks, account export/deletion, unauthorized access, operator moderation/audit, mobile navigation, theme persistence, keyboard skip access and responsive overflow. The sixth browser test opts into public caching, reloads a service while fully offline, checks its sync date, confirms account endpoints/pages are absent from caches, clears the cache, and deletes its synthetic account. Axe checks WCAG A/AA-tagged rules on the rendered homepage; this is a scoped automated check, not certification. Browser failures must be fixed or documented, not hidden by disabling important assertions.
+
+Manual review: desktop/mobile composition; legibility; public unknowns; no fabricated counts; keyboard forms; screen-reader announcements; low-bandwidth loading; list independence; offline labeling. Real screen-reader, low-end device and user research remain pilot gates. Dependency auditing and a credential-pattern scan run before commit; CI repeats production dependency auditing.
+
+Backup restore compares records in a newly restored database without overwriting the running application. The development report records checks actually executed, and known infrastructure limits remain explicit.

@@ -1,0 +1,5 @@
+# Replace with your domain; the same public origin must be set in PUBLIC_ORIGIN.
+reachaid.example.com {
+ encode zstd gzip
+ reverse_proxy 127.0.0.1:8080
+}

@@ -1,0 +1,57 @@
+name: ReachAid checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: reachaid
+          POSTGRES_PASSWORD: ci-isolated-database-password
+          POSTGRES_DB: reachaid_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U reachaid -d reachaid_test'
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgres://reachaid:ci-isolated-database-password@127.0.0.1:5432/reachaid_test?sslmode=disable
+      TEST_DATABASE_URL: postgres://reachaid:ci-isolated-database-password@127.0.0.1:5432/reachaid_test?sslmode=disable
+      APP_ENV: test
+      DEMO_MODE: 'true'
+      PUBLIC_ORIGIN: http://127.0.0.1:3200
+      RATE_LIMIT_SECRET: ci-only-isolated-rate-limiting-secret-32
+      WEB_DIR: ../../apps/web/out
+      E2E_OPERATOR_EMAIL: operator@example.test
+      E2E_OPERATOR_PASSWORD: isolated-ci-operator-fixture-passphrase
+      CHROME_BIN: /usr/bin/google-chrome
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: go test -race ./... && go vet ./...
+        working-directory: services/api
+      - run: npm run lint && npm run typecheck && npm test && npm run build
+      - run: |
+          export OPERATOR_EMAIL="$E2E_OPERATOR_EMAIL" OPERATOR_PASSWORD="$E2E_OPERATOR_PASSWORD"
+          go run ./cmd/ops seed-demo
+          go run ./cmd/ops bootstrap
+          go build -o ../../.reachaid-api ./cmd/server
+        working-directory: services/api
+      - run: |
+          WEB_DIR="$PWD/apps/web/out" ./.reachaid-api > /tmp/reachaid.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:3200/health/ready && break || sleep 1; done
+          npm run test:e2e
+      - run: npm audit --omit=dev --audit-level=high
+      - run: |
+          if git grep -nE '(btly_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|BEGIN (RSA |EC )?PRIVATE KEY)' -- ':!package-lock.json'; then exit 1; fi

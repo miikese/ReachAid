@@ -1,0 +1,66 @@
+# ReachAid
+
+Find help. Build hope. Connect communities.
+
+ReachAid is a standalone, local-first development application for explainable essential-service discovery. Initial intended community: Otukpo, Benue, Nigeria. General healthcare is the first focus. **This is an internal development demo, not a production assistance service. All seeded organizations are fictional.**
+
+## Working software
+
+- Responsive original identity; light/dark themes, keyboard navigation, mobile navigation.
+- Guest directory and detail pages, keyword/category/country/state/city/trust/cost/accessibility/hours filters, bounded pagination, optional indexed PostGIS distance search and lazy OpenStreetMap map.
+- Deterministic three-step HelpPath. Trust Passport exposes sources, review dates, staleness and unknown availability.
+- Private guest corrections with rate limits, transactional deduplication, moderation states and audit events.
+- Argon2id accounts, HttpOnly sessions, CSRF protection, bookmarks, settings, export and password-confirmed account deletion.
+- Email verification and reset through an **operator-only local capture**, not delivered email.
+- Organization-scoped drafts, service submissions, private evidence references, independent review, self-approval protection, moderator queues and real aggregate counts.
+- Installable PWA shell and explicit opt-in caching of at most 30 public service details. No private account or search-history caching.
+
+## Requirements and first run
+
+Node 22+, npm, Go 1.26+, PostgreSQL 16 with PostGIS, Python 3 for optional local tooling. Run `npm ci` from this repository. With Docker access, set unique `POSTGRES_PASSWORD` and `RATE_LIMIT_SECRET`, then run `docker compose up -d db`. Create a separate `reachaid_test` database for destructive integration fixtures. Export the values from `.env.example` privately, then:
+
+```sh
+cd services/api
+go run ./cmd/ops migrate
+# Optional, explicitly fictional development data only:
+DEMO_MODE=true go run ./cmd/ops seed-demo
+cd ../..
+npm run build
+cd services/api
+WEB_DIR=../../apps/web/out go run ./cmd/server
+```
+
+Open http://127.0.0.1:3200/. Use the same origin for cookies and API traffic. Next.js is statically exported; Go serves both the frontend and `/api/v1`. Rebuild the frontend after source changes. The `npm run dev` frontend-only server does not provide the Go API; use the production-style workflow above for full-stack validation.
+
+On the original restricted Ubuntu workspace, PostgreSQL/PostGIS have been extracted under ignored `.runtime/tools/` without modifying system files. `python3 scripts/local.py init`, `python3 scripts/local.py bootstrap`, and `python3 scripts/local.py run` reuse that private local configuration. This convenience path is machine-specific; Docker Compose is the portable path.
+
+## Operator access
+
+There is no default administrator password or setup URL. Run `go run ./cmd/ops bootstrap` with private `OPERATOR_EMAIL` and a unique `OPERATOR_PASSWORD` of at least 16 characters. This explicitly provisions a verified super administrator and audits the action. It does not change an existing account's password. The local convenience bootstrap saves credentials only for a newly created account to ignored `.runtime/operator.json` with mode 0600. An existing account retains its password; no replacement credential file is written. Never commit this file.
+
+`go run ./cmd/ops mail` displays local captured verification/reset links to an authorized terminal operator. `go run ./cmd/ops cleanup` removes expired ephemeral records. Configure the cleanup command on a schedule before pilot use.
+
+## Validation
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+cd services/api
+go test ./...
+go vet ./...
+TEST_DATABASE_URL='YOUR_ISOLATED_reachaid_test_URL' go test -race ./...
+cd ../..
+npm run test:e2e
+```
+
+Playwright uses installed Chrome by default; set `CHROME_BIN` when needed. Start the full-stack server first. Operator E2E tests use `.runtime/operator.json` locally, or explicit E2E environment variables in CI. `python3 scripts/local.py test` runs the local isolated database suite; `python3 scripts/backup-check.py` verifies backup restoration. See [test plan](docs/testing/test-plan.md).
+
+## Status and limits
+
+The foundational directory, account and independent review paths work locally. Existing-organization ownership claims, invitations, reviewed change approval, richer organization maintenance, real mail delivery, stronger privileged authentication and advanced notifications still need implementation. Referrals, payments, AI recommendations and live emergency response are disabled or absent. No real listings have been onboarded. No legal compliance, formal HSDS conformance or WCAG certification is claimed.
+
+The working source is maintained in the private `miikese/ReachAid` repository. Permanent cloud hosting is not yet configured. A temporary HTTPS demonstration can run from this computer using `python3 scripts/share-preview.py start`; it stops when the computer or tunnel stops. See [development report](docs/DEVELOPMENT-REPORT.md), [roadmap](docs/product/roadmap.md), [deployment](docs/operations/deployment.md), and [continuation](docs/CONTINUE.md) for the actual current state.
+
+Screenshot outputs are generated by browser validation into ignored `.runtime/`. Review the running app for the current design.

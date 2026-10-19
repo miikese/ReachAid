@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+dist/
+.env*
+!.env.example
+.runtime/
+.playwright/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.log
+*.tar.gz
+coverage/
+
+__pycache__/
+*.pyc
