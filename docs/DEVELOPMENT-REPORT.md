@@ -28,6 +28,7 @@ A Go modular monolith serves Next.js static assets and API on the same origin, a
 - `python3 scripts/backup-check.py`: passed; restore into a separate fresh database matched account, organization, service and audit counts, including the persisted owner account.
 - Fifteen actual public API responses validated against the documented JSON schemas.
 - `npm audit --omit=dev --audit-level=high`: zero vulnerabilities reported.
+- Initial GitHub CI stopped during container initialization, before checkout: single quotes in `--health-cmd` were split into Docker flags. The health-check argument is corrected to double quotes; see PR #1 for the rerun. Local tests were unaffected.
 - Non-production HTTP responses carry `noindex, nofollow`; external HTTPS homepage, health and public-directory checks passed. External HTTPS owner login, Secure session cookies, protected admin access and CSRF logout passed.
 
 ## Security checks
