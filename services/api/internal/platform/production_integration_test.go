@@ -294,6 +294,14 @@ func TestProductionWorkflows(t *testing.T) {
 	refresh(reviewer)
 	call(reviewer, "POST", "auth/mfa/verify", map[string]string{"code": recovery}, 401)
 	call(reviewer, "GET", "admin/verification-requests", nil, 200)
+	liveReview := call(owner, "POST", "provider/verification-requests", map[string]string{"service_id": service, "source_category": "Fixture live publication gate", "evidence_url": "https://example.test/live-gate", "private_note": "Fictional evidence to verify live publication scope requirements."}, 201)["id"].(string)
+	s.Config.Env = "production"
+	s.Config.ReleaseState = "public"
+	call(reviewer, "POST", "admin/verification-requests/"+liveReview+"/decision", decision, 400)
+	liveDecision := map[string]any{"decision": "approved", "reason": "Fixture identity, public contact and offered services independently confirmed.", "independently_checked": true, "confirmed_fields": []string{"identity", "contact", "services"}, "contact_checked_at": time.Now().UTC().Format(time.RFC3339)}
+	call(reviewer, "POST", "admin/verification-requests/"+liveReview+"/decision", liveDecision, 200)
+	s.Config.Env = "test"
+	s.Config.ReleaseState = ""
 	if _, e = db.Exec(ctx, "UPDATE sessions SET reauthenticated_at=now()-interval '16 minutes' WHERE user_id=(SELECT id FROM users WHERE email='reviewer@example.test')"); e != nil {
 		t.Fatal(e)
 	}

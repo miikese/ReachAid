@@ -30,6 +30,18 @@ func (s *Server) recordConfirmations(r *http.Request, tx pgx.Tx, service, review
 			return e
 		}
 	}
+	if s.Config.Live() {
+		if !seen["identity"] || !seen["contact"] || !seen["services"] {
+			return bad(400, "Live publication requires independently confirmed identity, public contact and specific services.")
+		}
+		var contact bool
+		if e := tx.QueryRow(r.Context(), "SELECT phone<>'' OR website<>'' FROM services WHERE id=$1", service).Scan(&contact); e != nil {
+			return e
+		}
+		if !contact {
+			return bad(400, "Add a public contact method before live publication.")
+		}
+	}
 	if !seen["services"] {
 		return bad(400, "Publication requires independent confirmation of the specific services offered.")
 	}

@@ -8,7 +8,7 @@ A reviewer cannot adjudicate their own submission, current organization membersh
 
 Assign a pending service review to an eligible independent officer before a decision; officers may assign themselves if unassigned. An assigned review can only be decided by that reviewer. Administrators can reassign; assignment itself grants no global role or organization access.
 
-For the Otukpo pilot, the reviewer independently records evidence source/type, reviewer, date contacted, exact fields confirmed, decision/reason and next review dates. Require identity, public contact and specific offered services to be checked before admitting a facility to the real-data pilot, even if development tests use a narrower evidence scope. Do not approve your own staff's organization. Private evidence references never enter the public API or notification email.
+For the Otukpo pilot, the reviewer independently records evidence source/type, reviewer, date contacted, exact fields confirmed, decision/reason and next review dates. Live publication enforces identity, public contact and specific offered services as the minimum confirmed scopes, a recent contact date and an available public phone/website. Development tests may use narrower evidence scopes. Do not approve your own staff's organization. Private evidence references never enter the public API or notification email.
 
 | Field | Current freshness window |
 | --- | --- |

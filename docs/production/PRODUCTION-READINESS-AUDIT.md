@@ -42,7 +42,7 @@ Baseline validation and final implementation results are recorded in `docs/CONTI
 | Verification scopes, assignment, appeals, restrictions | Implemented and tested locally | Different appeal officer, assigned-review boundary, restricted/restored publication, conservative freshness |
 | Authorized CSV import | Implemented and tested locally | Preview/idempotency/source/duplicate guards; real data licence and human review pending |
 | Operational metrics and backup tooling | Partially implemented | Actual in-app queue/error/backup counts; external alerts, offsite restic and public-host drills pending |
-| Container deployment | Awaiting exact branch CI | Local Docker socket denied; disposable TLS/restart/restore job provided |
+| Production container checks | Complete and tested in CI | Run 39413463431 passed the image, actual HTTPS/Secure cookies, fixture refusal, app/database restart and restore; permanent-host deployment remains external |
 | Provider profile/location/notices and retention lifecycle | Partially implemented | Richer maintenance and approved long-term disposal still required |
 | Permanent deployment, actual verified facilities, legal approval, real user findings | Blocked by external dependency | Owner actions and release gates remain open |
 
