@@ -1,6 +1,6 @@
 # Deployment plan
 
-Status: implementation branch only. No permanent infrastructure, domain, sender account or public release has been activated. Preserve Go serving the Next.js export and API under one HTTPS origin.
+Status: the owner authorized a controlled Railway Free pilot replacing SmartConvert. A separate PostgreSQL/PostGIS service is running; the application deployment is verified through its real health, authentication and CI checks. See [the Railway runbook](../operations/railway.md). Real sender setup and general public release remain gated. Preserve Go serving the Next.js export and API under one HTTPS origin.
 
 ## Architecture and environments
 

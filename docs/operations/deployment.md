@@ -1,10 +1,10 @@
 # Deployment runbook
 
-The owner selected **Railway Free only**. Provisioning is currently blocked by the connected account's free resource limit; see [the Railway pilot runbook](railway.md) for the exact blocker and deployment steps. No paid upgrade was enabled.
+The owner selected **Railway Free only** and explicitly authorized replacing SmartConvert with ReachAid. Its old services were removed, its original volume retained for recovery, and ReachAid received a separate PostgreSQL/PostGIS database. See [the Railway pilot runbook](railway.md) for the target origin, one-off setup and verification steps. No paid upgrade was enabled.
 
 The production-readiness branch preserves Go serving Next.js assets and `/api/v1` under a single HTTPS origin. Start with the current [production deployment plan](../production/DEPLOYMENT-PLAN.md), [hosting comparison](../production/HOSTING-COMPARISON.md), [owner actions](../production/OWNER-ACTIONS.md), and [release gates](../production/PRELAUNCH-CHECKLIST.md).
 
-No permanent host, domain, real email account or public deployment is asserted. Live startup requires complete checksummed migrations, explicit staging/production database binding, no demo records, HTTPS, a non-owner runtime database role and separate MFA secrets. Registration stays closed until actual delivery/recovery tests are approved. Migration/backup credentials stay outside the web container.
+The Railway pilot target is separate from general public release; live health and setup completion must be verified. A real transactional sender remains unconfigured. Live startup requires complete checksummed migrations, explicit staging/production database binding, no demo records, HTTPS, a non-owner runtime database role and separate MFA secrets. Registration stays closed until actual delivery/recovery tests are approved. Migration/backup credentials stay outside the web container.
 
 `docker build .` produces the non-root Go/static-web image. `scripts/container-check.sh` validates the production image, private-test-CA HTTPS, cookies, fixture refusal, restart persistence and restoration on a Docker-capable runner. Public-host certificate issuance, off-machine encrypted recovery and previous-release rollback still require real staging drills. The local Docker socket is denied; inspect the final CI job rather than claiming a local container run.
 

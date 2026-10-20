@@ -13,11 +13,12 @@ import (
 	"reachaid/api/internal/platform"
 	"reachaid/api/migrations"
 	"strings"
+	"time"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		log.Fatal("Use: ops migrate|bind-environment|seed-demo|bootstrap|mail|send-mail|reminders|import-csv|reverse-import|cleanup")
+		log.Fatal("Use: ops migrate|bind-environment|prepare-pilot|seed-demo|bootstrap|mail|send-mail|reminders|import-csv|reverse-import|cleanup")
 	}
 	ctx := context.Background()
 	if os.Getenv("DATABASE_URL") == "" {
@@ -43,6 +44,20 @@ func main() {
 		}
 	}
 	switch os.Args[1] {
+	case "prepare-pilot":
+		ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+		defer cancel()
+		for db.Ping(ctx) != nil {
+			select {
+			case <-ctx.Done():
+				log.Fatal("Pilot database did not become ready")
+			case <-time.After(time.Second):
+			}
+		}
+		if e = platform.PreparePilot(ctx, db, env, os.Getenv("OPERATOR_EMAIL"), os.Getenv("OPERATOR_PASSWORD"), os.Getenv("RUNTIME_DATABASE_PASSWORD"), os.Getenv("OPERATOR_TEMPORARY_PASSWORD") == "true"); e != nil {
+			log.Fatal("Pilot preparation failed: ", e)
+		}
+		fmt.Println("PILOT_READY: migrations, environment binding, operator and least-privilege runtime login verified")
 	case "pilot-access":
 		target := strings.ToLower(strings.TrimSpace(os.Getenv("PILOT_EMAIL")))
 		access := os.Getenv("PILOT_ACCESS")
@@ -66,40 +81,8 @@ func main() {
 		}
 		fmt.Println("Pilot access updated")
 	case "bind-environment":
-		tx, e := db.Begin(ctx)
-		if e != nil {
-			log.Fatal("Database unavailable")
-		}
-		defer tx.Rollback(ctx)
-		var bound bool
-		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM deployment_environment)").Scan(&bound); e != nil {
-			log.Fatal("Run migrations before environment binding")
-		}
-		if !bound && (env == "staging" || env == "production") {
-			var populated bool
-			if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users) OR EXISTS(SELECT 1 FROM services) OR EXISTS(SELECT 1 FROM organizations)").Scan(&populated); e != nil {
-				log.Fatal("Database inspection failed")
-			}
-			if populated {
-				log.Fatal("First live environment binding requires a new empty database; do not reuse development or preview data")
-			}
-		}
-		var demo bool
-		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM services WHERE is_demo) OR EXISTS(SELECT 1 FROM organizations WHERE is_demo)").Scan(&demo); e != nil {
-			log.Fatal("Run migrations before environment binding")
-		}
-		if demo && (env == "production" || env == "staging") {
-			log.Fatal("Refusing to bind a database containing fictional fixtures")
-		}
-		result, e := tx.Exec(ctx, "INSERT INTO deployment_environment(name)VALUES($1)ON CONFLICT(singleton)DO UPDATE SET name=excluded.name WHERE deployment_environment.name=excluded.name", env)
-		if e != nil || result.RowsAffected() != 1 {
-			log.Fatal("Database already belongs to another environment; provision a separate database")
-		}
-		if _, e = tx.Exec(ctx, "INSERT INTO audit_logs(action,reason)VALUES('deployment.bound',$1)", "Explicit operator environment binding: "+env); e != nil {
-			log.Fatal("Audit write failed")
-		}
-		if e = tx.Commit(ctx); e != nil {
-			log.Fatal("Binding failed")
+		if e = platform.BindEnvironment(ctx, db, env); e != nil {
+			log.Fatal("Environment binding failed: ", e)
 		}
 		fmt.Println("Database environment bound")
 	case "import-csv":
