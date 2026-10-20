@@ -76,6 +76,11 @@ func (s *Server) operations(w http.ResponseWriter, r *http.Request, path string,
 		alerts = append(alerts, "No successful backup report within 25 hours. Confirm offsite storage and restoration.")
 	}
 	s.metricsMu.Lock()
+	if time.Since(s.metricsAt) > 5*time.Minute {
+		s.metricsAt = time.Now()
+		s.requests = 0
+		s.errors = 0
+	}
 	requests, errors := s.requests, s.errors
 	s.metricsMu.Unlock()
 	if requests >= 5 && errors >= 5 && float64(errors)/float64(requests) > .05 {

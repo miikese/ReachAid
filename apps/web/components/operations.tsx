@@ -18,6 +18,10 @@ type OperationsData = {
   alerts: string[];
   backups: string;
   checked_at: string;
+  api_requests_5m: number;
+  api_errors_5m: number;
+  last_backup_status: string;
+  last_backup_at: string | null;
 };
 export default function Operations() {
   const [data, setData] = useState<OperationsData | null>(null),
@@ -70,9 +74,21 @@ export default function Operations() {
               {a}
             </Notice>
           ))}
+          <p>
+            Recent API server errors: {data.api_errors_5m} /{" "}
+            {data.api_requests_5m} requests in the current five-minute window.
+          </p>
+          <p>
+            Last scheduled backup: {data.last_backup_status} ·{" "}
+            {data.last_backup_at
+              ? date(data.last_backup_at)
+              : "No backup report"}
+            .
+          </p>
           <p>{data.backups}</p>
           <small>
-            Checked {date(data.checked_at)}. Refresh for current queue counts.
+            Checked {new Date(data.checked_at).toLocaleString("en-NG")}. Refresh
+            for current queue counts.
           </small>
         </>
       )}

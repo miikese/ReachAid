@@ -191,6 +191,21 @@ test("operator sees real queues, aggregate counts and protected evidence workflo
   await expect(
     page.getByText("report.resolution", { exact: true }).first(),
   ).toBeVisible();
+  await page.goto("/admin/operations/");
+  await expect(
+    page.getByRole("heading", { name: "Operational health", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Application responding · Database reachable", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Recent API server errors:", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Last scheduled backup:", { exact: false }),
+  ).toBeVisible();
 });
 test("keyboard access, theme persistence, responsive layout and automated accessibility", async ({
   page,

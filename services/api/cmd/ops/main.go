@@ -72,6 +72,19 @@ func main() {
 			log.Fatal("Database unavailable")
 		}
 		defer tx.Rollback(ctx)
+		var bound bool
+		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM deployment_environment)").Scan(&bound); e != nil {
+			log.Fatal("Run migrations before environment binding")
+		}
+		if !bound && (env == "staging" || env == "production") {
+			var populated bool
+			if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users) OR EXISTS(SELECT 1 FROM services) OR EXISTS(SELECT 1 FROM organizations)").Scan(&populated); e != nil {
+				log.Fatal("Database inspection failed")
+			}
+			if populated {
+				log.Fatal("First live environment binding requires a new empty database; do not reuse development or preview data")
+			}
+		}
 		var demo bool
 		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM services WHERE is_demo) OR EXISTS(SELECT 1 FROM organizations WHERE is_demo)").Scan(&demo); e != nil {
 			log.Fatal("Run migrations before environment binding")

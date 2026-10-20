@@ -9,9 +9,16 @@ app="${network}-app"
 proxy="${network}-proxy"
 scratch="$(mktemp -d)"
 cleanup() {
+ result=$?
+ if [[ "$result" != 0 ]]; then
+  docker logs --tail 40 "$db" 2>&1 || true
+  docker logs --tail 40 "$app" 2>&1 || true
+  docker logs --tail 40 "$proxy" 2>&1 || true
+ fi
  docker rm -fv "$proxy" "$app" "$db" >/dev/null 2>&1 || true
  docker network rm "$network" >/dev/null 2>&1 || true
  rm -rf "$scratch"
+ exit "$result"
 }
 trap cleanup EXIT
 export POSTGRES_PASSWORD='ci-only-isolated-owner-passphrase'
@@ -25,7 +32,7 @@ export OPERATOR_EMAIL=operator@example.test OPERATOR_PASSWORD='isolated-containe
 docker build -t "$image" .
 docker network create "$network" >/dev/null
 docker run -d --name "$db" --network "$network" -e POSTGRES_PASSWORD -e POSTGRES_USER=reachaid_owner -e POSTGRES_DB=reachaid_container_test postgis/postgis:16-3.4 >/dev/null
-for attempt in $(seq 1 60); do if docker exec "$db" pg_isready -U reachaid_owner -d reachaid_container_test >/dev/null; then break; fi; sleep 1; done
+for attempt in $(seq 1 60); do if docker exec "$db" pg_isready -h 127.0.0.1 -U reachaid_owner -d reachaid_container_test >/dev/null; then break; fi; sleep 1; done
 ops() { docker run --rm --network "$network" -e DATABASE_URL -e APP_ENV -e DEMO_MODE -e OPERATOR_EMAIL -e OPERATOR_PASSWORD --entrypoint /app/ops "$image" "$@"; }
 ops migrate
 ops bind-environment
@@ -67,7 +74,7 @@ cookies=[line.lower() for line in open(sys.argv[1]) if line.lower().startswith('
 assert len(cookies)==1 and all(flag in cookies[0] for flag in ['secure','httponly','samesite=lax'])
 PY
 docker restart "$db" >/dev/null
-for attempt in $(seq 1 30); do if docker exec "$db" pg_isready -U reachaid_owner -d reachaid_container_test >/dev/null; then break; fi; sleep 1; done
+for attempt in $(seq 1 30); do if docker exec "$db" pg_isready -h 127.0.0.1 -U reachaid_owner -d reachaid_container_test >/dev/null; then break; fi; sleep 1; done
 docker restart "$app" >/dev/null
 for attempt in $(seq 1 30); do if fetch -f "$PUBLIC_ORIGIN/health/ready" >/dev/null; then break; fi; sleep 1; done
 [[ "$(docker exec "$db" psql -U reachaid_owner -d reachaid_container_test -Atc 'SELECT count(*) FROM users')" == '1' ]]

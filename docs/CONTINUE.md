@@ -52,4 +52,7 @@ Read `docs/production/OWNER-ACTIONS.md` and `PRELAUNCH-CHECKLIST.md`. No paid re
 
 Passed: frontend ESLint/typecheck, all 3 frontend utility tests, production export of 47 pages; Go race suite against real isolated PostgreSQL/PostGIS plus `go vet`; all **7 browser workflows (48.4 seconds)** including reviewed changes/claims, MFA, accessibility/mobile and offline privacy; production npm audit (zero vulnerabilities); patched-toolchain `govulncheck` (zero reachable/imported-package findings; the unimported OpenPGP module advisory is documented); Python/shell syntax checks; API contract JSON/internal-reference checks (67 paths). A fresh restore compared complete content digests and row counts across all **28 application tables**. The final public-host/offsite drills remain external gates.
 
-GitHub PR/commit/CI results are appended after publication. No deployment or owner release approval is implied by these results.
+Implementation pushed as `34a036eb6e88d3a20291581daa4459467f4bee17`. Pull request: https://github.com/miikese/ReachAid/pull/2. GitHub Actions results are recorded below after the final run. No deployment or owner release approval is implied by these results.
+
+
+Initial GitHub run 39412865392 passed application validation (including all browser tests) and the security scan. Its Docker job built the image successfully, then exposed a PostgreSQL initialization race: Unix-socket readiness can succeed on the temporary initialization server before the real TCP listener is ready. Compose/CI checks now explicitly probe `127.0.0.1` TCP. The follow-up also exposes real API error/backup results in the operations UI and requires an empty database for first live environment binding. Final CI is recorded below once complete.
