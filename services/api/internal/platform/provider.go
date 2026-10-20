@@ -21,9 +21,26 @@ func (s *Server) provider(w http.ResponseWriter, r *http.Request, path string) e
 	if e != nil {
 		return e
 	}
+	if s.Config.Live() && privilegedRole(u.Role) && r.Method != "GET" {
+		if e = s.privileged(r, u); e != nil {
+			return e
+		}
+	}
 	ctx := r.Context()
+	if handled, e := s.appeals(w, r, path, u); handled {
+		return e
+	}
+	if handled, e := s.team(w, r, path, u); handled {
+		return e
+	}
+	if handled, e := s.claims(w, r, path, u); handled {
+		return e
+	}
+	if handled, e := s.changes(w, r, path, u); handled {
+		return e
+	}
 	if path == "provider/organizations" && r.Method == "GET" {
-		rows, e := s.DB.Query(ctx, "SELECT jsonb_build_object('id',o.id,'name',o.name,'description',o.description,'website',o.website,'publication_status',o.publication_status,'role',m.role) FROM organizations o JOIN organization_memberships m ON m.organization_id=o.id WHERE m.user_id=$1 ORDER BY o.name", u.ID)
+		rows, e := s.DB.Query(ctx, "SELECT jsonb_build_object('id',o.id,'name',o.name,'description',o.description,'website',o.website,'publication_status',o.publication_status,'role',m.role) FROM organizations o JOIN organization_memberships m ON m.organization_id=o.id WHERE m.user_id=$1 AND o.is_demo=$2 ORDER BY o.name", u.ID, s.Config.Demo)
 		if e != nil {
 			return e
 		}
@@ -33,7 +50,12 @@ func (s *Server) provider(w http.ResponseWriter, r *http.Request, path string) e
 		if !u.Verified {
 			return bad(403, "Verify your email before representing an organisation.")
 		}
-		var d struct{ Name, Description, Website string }
+		var d struct {
+			Name, Description, Website string
+			FacilityIdentifier         string `json:"facility_identifier"`
+			FacilityCategory           string `json:"facility_category"`
+			OwnershipType              string `json:"ownership_type"`
+		}
 		if e = readJSON(w, r, &d); e != nil {
 			return e
 		}
@@ -45,8 +67,30 @@ func (s *Server) provider(w http.ResponseWriter, r *http.Request, path string) e
 			return e
 		}
 		defer tx.Rollback(ctx)
+		if len(d.FacilityIdentifier) > 100 || len(d.FacilityCategory) > 100 {
+			return bad(400, "Facility identifiers and categories must be at most 100 characters.")
+		}
+		if d.FacilityCategory == "" {
+			d.FacilityCategory = "unspecified"
+		}
+		if d.OwnershipType == "" {
+			d.OwnershipType = "unknown"
+		}
+		if d.OwnershipType != "unknown" && d.OwnershipType != "public" && d.OwnershipType != "private" && d.OwnershipType != "nonprofit" {
+			return bad(400, "Choose a valid ownership type.")
+		}
+		if _, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext(lower(trim($1))))", d.Name); e != nil {
+			return e
+		}
+		var duplicate bool
+		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM organizations WHERE is_demo=$1 AND (lower(trim(name))=lower(trim($2)) OR ($3<>'' AND facility_identifier=$3)))", s.Config.Demo, d.Name, d.FacilityIdentifier).Scan(&duplicate); e != nil {
+			return e
+		}
+		if duplicate {
+			return bad(409, "An organization with this name or facility identifier exists. Search for it and request ownership.")
+		}
 		var id string
-		e = tx.QueryRow(ctx, "INSERT INTO organizations(name,description,website)VALUES($1,$2,$3)RETURNING id::text", strings.TrimSpace(d.Name), d.Description, d.Website).Scan(&id)
+		e = tx.QueryRow(ctx, "INSERT INTO organizations(name,description,website,is_demo,facility_identifier,facility_category,ownership_type)VALUES($1,$2,$3,$4,$5,$6,$7)RETURNING id::text", strings.TrimSpace(d.Name), d.Description, d.Website, s.Config.Demo, d.FacilityIdentifier, d.FacilityCategory, d.OwnershipType).Scan(&id)
 		if e != nil {
 			return e
 		}
@@ -151,36 +195,6 @@ func (s *Server) provider(w http.ResponseWriter, r *http.Request, path string) e
 		respond(w, 201, map[string]string{"id": id, "message": "Service draft saved. Submit evidence for independent review before publication."})
 		return nil
 	}
-	if strings.HasPrefix(path, "provider/services/") && r.Method == "PATCH" {
-		id := strings.TrimPrefix(path, "provider/services/")
-		item, e := s.getService(r, id, true)
-		if e != nil {
-			return e
-		}
-		if !s.member(r, u.ID, item.OrganizationID) {
-			return bad(403, "You cannot update another organisation's service.")
-		}
-		var d struct {
-			Name, Description string
-			Version           int
-		}
-		if e = readJSON(w, r, &d); e != nil {
-			return e
-		}
-		if d.Version != item.Version {
-			return bad(409, "This listing changed. Reload before submitting an update.")
-		}
-		if directory.Required(d.Name, 3, 160) != nil || directory.Required(d.Description, 15, 3000) != nil {
-			return bad(400, "Add a valid name and description.")
-		}
-		raw, _ := json.Marshal(d)
-		_, e = s.DB.Exec(ctx, "INSERT INTO service_change_requests(service_id,submitted_by,proposed)VALUES($1,$2,$3)", id, u.ID, raw)
-		if e != nil {
-			return e
-		}
-		respond(w, 202, map[string]string{"message": "Your proposed update is awaiting review; the public listing is unchanged."})
-		return nil
-	}
 	if path == "provider/verification-requests" && r.Method == "GET" {
 		rows, e := s.DB.Query(ctx, "SELECT jsonb_build_object('id',v.id,'service_id',v.service_id,'name',s.name,'status',v.status,'decision_reason',v.decision_reason,'created_at',v.created_at) FROM verification_requests v JOIN services s ON s.id=v.service_id WHERE EXISTS(SELECT 1 FROM organization_memberships m WHERE m.organization_id=v.organization_id AND m.user_id=$1) ORDER BY v.created_at DESC LIMIT 100", u.ID)
 		if e != nil {
@@ -228,7 +242,7 @@ func (s *Server) provider(w http.ResponseWriter, r *http.Request, path string) e
 		if e != nil {
 			return e
 		}
-		if _, e = tx.Exec(ctx, "UPDATE services SET trust_status='under-review',updated_at=now(),version=version+1 WHERE id=$1", item.ID); e != nil {
+		if _, e = tx.Exec(ctx, "UPDATE services SET trust_status=CASE WHEN publication_status='draft' THEN 'under-review' ELSE trust_status END,updated_at=now(),version=version+1 WHERE id=$1", item.ID); e != nil {
 			return e
 		}
 		if e = tx.Commit(ctx); e != nil {

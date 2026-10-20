@@ -101,7 +101,7 @@ const articles: Record<
       ],
       [
         "Retention & launch review.",
-        "Session and token expiry are enforced at access time. The operator cleanup job removes expired records and local captured mail older than 24 hours. Audit retention and lawful bases need approval before real personal data is onboarded.",
+        "Session and token expiry are enforced at access time. Operator cleanup removes expired credentials and terminal mail jobs older than seven days. Audit and organizational evidence retention and lawful bases need owner and legal approval before real personal data is onboarded.",
       ],
     ],
   },

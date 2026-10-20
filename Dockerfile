@@ -1,11 +1,11 @@
-FROM node:22-bookworm-slim AS web
+FROM node:22.23.3-bookworm-slim AS web
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/package.json
 RUN npm ci --no-audit --no-fund
 COPY apps/web apps/web
 RUN NEXT_TELEMETRY_DISABLED=1 npm run build
-FROM golang:1.26-bookworm AS backend
+FROM golang:1.26.10-bookworm AS backend
 WORKDIR /src
 COPY services/api/go.mod services/api/go.sum ./
 RUN go mod download

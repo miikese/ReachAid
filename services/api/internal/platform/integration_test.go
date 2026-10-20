@@ -100,7 +100,7 @@ func TestIntegration(t *testing.T) {
 	}
 	review := d["id"].(string)
 	db.Exec(ctx, "UPDATE users SET role='verification_officer' WHERE id=$1", uid)
-	status, _, _ = call("POST", "admin/verification-requests/"+review+"/decision", map[string]any{"decision": "approved", "reason": "Independent source review completed for test.", "independently_checked": true}, true)
+	status, _, _ = call("POST", "admin/verification-requests/"+review+"/decision", map[string]any{"decision": "approved", "reason": "Independent source review completed for test.", "independently_checked": true, "confirmed_fields": []string{"services", "fees"}}, true)
 	if status != 409 {
 		t.Fatal("self approval must be denied", status)
 	}
@@ -108,7 +108,20 @@ func TestIntegration(t *testing.T) {
 	var provider string
 	db.QueryRow(ctx, "INSERT INTO users(email,name,password_hash) VALUES('provider@example.test','Other provider',$1) RETURNING id::text", auth.Hash(password)).Scan(&provider)
 	db.Exec(ctx, "UPDATE verification_requests SET submitted_by=$2 WHERE id=$1", review, provider)
-	status, d, _ = call("POST", "admin/verification-requests/"+review+"/decision", map[string]any{"decision": "approved", "reason": "Independent source review completed for test.", "independently_checked": true}, true)
+	// A creator remains conflicted after membership removal. Use a genuinely independent reviewer.
+	var reviewer string
+	if e = db.QueryRow(ctx, "INSERT INTO users(email,name,password_hash,role,email_verified)VALUES('independent@example.test','Independent reviewer',$1,'verification_officer',true)RETURNING id::text", auth.Hash(password)).Scan(&reviewer); e != nil {
+		t.Fatal(e)
+	}
+	status, _, w = call("POST", "auth/login", map[string]string{"email": "independent@example.test", "password": password}, false)
+	if status != 200 {
+		t.Fatalf("independent login %d %s", status, w.Body)
+	}
+	cookie = w.Result().Cookies()[0].Name + "=" + w.Result().Cookies()[0].Value
+	_, me, _ = call("GET", "auth/me", nil, true)
+	csrf = me["user"].(map[string]any)["csrf"].(string)
+	uid = reviewer
+	status, d, _ = call("POST", "admin/verification-requests/"+review+"/decision", map[string]any{"decision": "approved", "reason": "Independent source review completed for test.", "independently_checked": true, "confirmed_fields": []string{"services", "fees"}}, true)
 	if status != 200 {
 		t.Fatalf("decision %d %v", status, d)
 	}

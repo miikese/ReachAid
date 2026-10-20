@@ -13,6 +13,10 @@ export type Category = {
   parent_id: string | null;
 };
 export type Service = {
+  field_confirmations?: Record<
+    string,
+    { confirmed_at: string; expires_at: string; status: string }
+  >;
   id: string;
   organization_id: string;
   organization: string;
@@ -27,6 +31,7 @@ export type Service = {
   website: string;
   eligibility: string;
   cost: string;
+  fee_information: string;
   accessibility: string[];
   hours: Record<string, string>;
   time_zone: string;
@@ -51,6 +56,8 @@ export type Config = {
   demo_mode: boolean;
   release: string;
   mail_delivery: string;
+  registration_open: boolean;
+ release_state:string;
   freshness_days: number;
 };
 let csrf = "";
@@ -77,11 +84,9 @@ export async function api<T = Record<string, unknown>>(
     ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
     signal: AbortSignal.timeout(15000),
   });
-  const body = await response
-    .json()
-    .catch(() => ({
-      detail: "The service could not respond. Please try again.",
-    }));
+  const body = await response.json().catch(() => ({
+    detail: "The service could not respond. Please try again.",
+  }));
   if (!response.ok)
     throw new Error(body.detail || "The request could not be completed.");
   return body as T;

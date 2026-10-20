@@ -150,6 +150,20 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
+      {config &&
+        ["production", "staging"].includes(config.release) &&
+        config.release_state !== "public" && (
+          <div className="demo-banner">
+            <strong>
+              CONTROLLED{" "}
+              {config.release_state === "pilot" ? "PILOT" : "STAGING"}
+            </strong>
+            <span>
+              Directory access is limited to accounts approved by the operator.{" "}
+              <Link href="/login/">Sign in</Link>
+            </span>
+          </div>
+        )}
       {config?.demo_mode && (
         <div className="demo-banner">
           DEMO DIRECTORY{" "}

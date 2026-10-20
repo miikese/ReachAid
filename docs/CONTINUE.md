@@ -1,51 +1,55 @@
-# ReachAid continuation — 19 October 2026
+# ReachAid continuation — 20 October 2026
 
-## Working state
+Repository: `/home/student/ReachAid`, `miikese/ReachAid`. Baseline main `fb901324c0f3104da04979942e03c586a69426aa`; PR #1 is confirmed merged. Work continues on `feat/real-world-production-readiness`. The old Phase 1 branch, workstation preview address and unrelated project status are historical; do not recreate them or assume they still run. No existing user password has been changed.
 
-Standalone application: `/home/student/reachaid`. Branch: `feat/project-foundation`. Private GitHub repository: `miikese/ReachAid`, initialized from root commit `c515670fa83a3ad27dfecfcf9687903b72464a7f`; the development branch exists. The complete source is pushed. Verified implementation commit: `71d588090fc34de18e35d4d4d743cbc0a64900c4`. Pull request: https://github.com/miikese/ReachAid/pull/1. A small documentation follow-up records these results; use `git log -1` for its final commit. The similarly named `ReachAid-s` repository was not modified. Inspect `git log -1` and the remote feature branch for the final implementation commit.
+## Delivered increment
 
-Implemented: Next.js static frontend, Go modular API, real PostgreSQL/PostGIS schema, search, Trust Passport, HelpPath, private reports, accounts, organization drafts, independent reviews, moderation/audit, bounded aggregate coverage, PWA, operator tools and documentation. All seeded organizations are explicitly fictional and separated from production mode. The directory is open to guests; administrator tools require sign-in.
+- Staging/production configuration validation, separate database environment binding, demo refusal including organization provenance, additive migration 002 and migration checksums, runtime schema/least-privilege checks.
+- Durable provider-independent transactional mail interface and Resend adapter, bounded retry/lease/idempotency handling, expiring single-use account links, safe status reporting, development capture, security/claim/change/reverification notifications. Public live registration is closed by default and requires approved actual delivery/recovery setup.
+- Existing-organization search, duplicate prevention and private ownership claims with independent adjudication; no replacing an existing owner through a claim.
+- Scoped staff invitations and roles, recipient-consented independently reviewed ownership transfer, versioned reviewed service updates, reviewer assignment and appeals requiring a different reviewer.
+- TOTP enrollment/encrypted secrets, hashed one-time recovery codes, session/CSRF rotation, absolute session expiry, all-device logout and MFA/recent-password checks for live privileged operations.
+- Trust Passport field confirmations/expiry, no stale availability or unconfirmed fee/opening-hours claim presented as current; controlled listing restrictions and independent restoration.
+- Authorized CSV adapter/import with dry-run, provenance, source idempotency, duplicate checks, atomic writes and safe reversal of untouched drafts. No registry records copied or automatically verified.
+- Real mail/review/correction/backup/aggregate error metrics and alert thresholds; backup and restore scripts, production container CI, updated API contract and all required production handoff documents.
 
-The owner account for emmanlemichel2019@gmail.com is persisted as a verified `super_admin` with an Argon2id password hash. The user-supplied password was applied through an ignored one-off operator tool and verified by real login; it is not in committed source. `.runtime/operator.json` was removed after provisioning to avoid keeping the supplied password in a credential file. Future local privileged E2E runs need `E2E_OPERATOR_EMAIL` and `E2E_OPERATOR_PASSWORD` supplied privately in the process environment. Bootstrap never changes an existing password or writes replacement credentials for an existing account.
+## Verification
 
-## Validation
+Final local/browser/CI results and PR metadata are appended after the branch is published. Read the exact latest CI result before merging. The baseline frontend passed before implementation. Local PostgreSQL/PostGIS is an isolated ignored rootless toolchain; production was not provisioned.
 
-Passed: frontend lint/typecheck, three frontend tests, production build (40 pages), Go race tests including real PostGIS integration, go vet, backup restoration into a fresh database, public API schema checks (15 responses), dependency audit (zero production vulnerabilities). Five browser workflows passed: guest discovery/HelpPath/reporting/mobile; accounts/saves/access/export/deletion; moderator/audit; keyboard/themes/responsive/homepage axe; provider submission/independent review/private evidence exclusion.
-
-A sixth offline-cache browser workflow exposed a missing anonymous detail shell. The worker was corrected to preload `/service/`, cache navigation HTML separately from Next data/prefetch requests, and return a proper error for unavailable scripts. Sync dates are displayed on cached details. The sixth workflow now PASSES (22.4 seconds), including offline detail reload, visible sync date, account-data exclusion and clearing the opt-in cache. A previous browser launch stalled on the memory-constrained desktop; the successful rerun used bounded renderer processes.
-
-## Local and temporary deployment
-
-Local: http://127.0.0.1:3200/. Rootless PostgreSQL/PostGIS listens only on loopback port 55436. Runtime configuration and operator/database data are ignored under `.runtime/`; preserve them. The database was backed up and restored into a separate disposable database after owner provisioning.
-
-Temporary HTTPS feedback preview: https://tyler-moment-pit-nova.trycloudflare.com/. It uses a dedicated instance on loopback port 3201 and the same persistent local demo database. The computer, PostgreSQL, preview daemon and cloudflared must keep running. This is not permanent hosting. Current state is in `.runtime/preview.json`; run `python3 scripts/share-preview.py start` to show/restart and `python3 scripts/share-preview.py stop` to stop only the temporary preview. Every restart returns a different URL. Non-production responses use noindex. Public HTTPS homepage/readiness/directory, noindex, owner sign-in, Secure cookies, protected administrator accounts and CSRF logout all PASSED. An HTTPX client succeeded after earlier urllib transport failures. Local owner sign-in is also confirmed.
-
-The official cloudflared 2026.10.1 download was verified against its published SHA-256 digest. No Cloudflare account, paid plan, charge or domain purchase was activated. Permanent Go/PostGIS deployment still needs an approved host and the release gates in `docs/operations/deployment.md`. Docker socket access is unavailable here; the provided image still needs Docker-capable validation.
-
-## Exact next tasks
-
-1. Review PR #1 and check its GitHub CI; all six local browser workflows and HTTPS owner checks have passed. Local test defaults allow 120 seconds for long workflows; the low-memory offline rerun used a 240-second override.
-2. The initial GitHub jobs failed before checkout because the service health command used single quotes, which the runner split into Docker flags. The command now uses the supported double-quoted form; CI runs once per PR update and on main pushes to avoid duplicate work. The next run passed the backend and frontend checks and five browser flows; the provider assertion ran before client navigation finished on the faster runner. That test now waits for the service URL and scopes its badge to the Trust Passport. Check the new GitHub CI result on PR #1. A private repository must be fetched through authenticated GitHub tools or a user-configured Git credential helper; shell GitHub credentials are unavailable. Exact GitHub commit objects can be read through the authenticated Git data API when needed.
-3. Next implementation module: controlled ownership claims and independent approval of proposed service changes; then real email delivery, stronger privileged authentication, hosting/recovery validation and controlled real-provider onboarding.
-4. Keep deployment status honest: temporary feedback access works independently of the permanent production release gates. No real assistance directory, legal compliance or certification is claimed.
-
-## Commands
+Commands:
 
 ```sh
-bash scripts/postgres-local.sh
-# Start the full stack if port 3200 is not already serving:
-python3 scripts/local.py run
-# Frontend checks use Node 22 on PATH:
-npm run lint
-npm run typecheck
-npm test
-npm run build
+npm run check
 python3 scripts/local.py test
 npm run test:e2e
-python3 scripts/backup-check.py
-python3 scripts/share-preview.py start
+cd services/api
+go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+cd ../..
+npm audit --omit=dev --audit-level=high
+# A Docker-capable environment is required:
+bash scripts/container-check.sh
+# Approved database connection and PostgreSQL tools required:
+python3 scripts/restore-check.py
 ```
 
-The machine-specific Node and Go toolchain paths are set by `scripts/local.py`. See README and the local-development runbook for portable Docker/PostGIS setup. `npm run dev` alone provides the frontend only.
+Node/Go are not necessarily on the default workspace PATH. This session installed checksum-verified Node under ignored `.runtime/tools/node`; Go automatically selects the patched version required by `services/api/go.mod`. Scripts no longer hardcode another user's email/password or old toolchain paths. `python3 scripts/local.py init` creates private local configuration if absent, starts an available extracted PostgreSQL toolchain and migrates. Demo seeding is explicit: `DEMO_MODE=true python3 scripts/local.py ops seed-demo`. Bootstrap requires private `OPERATOR_EMAIL`/`OPERATOR_PASSWORD` and never resets an existing password.
 
-CommunityConnect's separate meme/sticker update is complete, deployed as Sites version 8 and pushed to `miikese/community-connect` main commit `21386d42ebade4b5aa50cdb72416fc891d7b7499`. URL: https://community-connect.readyloom3.chatgpt.site/messages?tab=memes. Its 75 automated tests, full browser collection/sharing checks, both builds and actual deployed private D1/R2 save/download/delete checks passed. Do not redo that work unless feedback requires changes.
+## Deployment and real-world status
+
+**Not publicly deployed or approved. No genuine facilities or participant outcomes were created.** The local temporary preview from Phase 1 is not permanent hosting. Docker socket access is denied locally; CI provides the actual image check. The CI private test CA is not public certificate issuance. Real sender/domain/inbox delivery, permanent HTTPS host, separate production database, offsite encrypted backup/restore, real data permissions, independent security/legal review and staffed local verification remain human/external gates.
+
+Read `docs/production/OWNER-ACTIONS.md` and `PRELAUNCH-CHECKLIST.md`. No paid resources, domain purchases, unsolicited outreach, automatic merge or public launch were performed. The official HFR developer page documents API-key access but does not establish unrestricted reuse permission; the implemented importer uses authorized offline CSV only.
+
+## Next engineering work
+
+1. Review the final PR/CI and independently review the new authentication/authorization paths.
+2. Complete richer organization profile/location/notice maintenance, invitation lifecycle usability, email bounce monitoring and the approved evidence disposal lifecycle. Retention targets are policy drafts, not implemented automatic deletion.
+3. Provision approved staging and run real sender, public TLS, proxy throttling, off-machine recovery and previous-release rollback drills. Do not use the old preview database.
+4. Conduct authorized local outreach, independently verify actual pilot facilities, collect real usability findings and satisfy the release checklist before requesting explicit pilot approval.
+
+## Verified local results for this increment
+
+Passed: frontend ESLint/typecheck, all 3 frontend utility tests, production export of 47 pages; Go race suite against real isolated PostgreSQL/PostGIS plus `go vet`; all **7 browser workflows (48.4 seconds)** including reviewed changes/claims, MFA, accessibility/mobile and offline privacy; production npm audit (zero vulnerabilities); patched-toolchain `govulncheck` (zero reachable/imported-package findings; the unimported OpenPGP module advisory is documented); Python/shell syntax checks; API contract JSON/internal-reference checks (67 paths). A fresh restore compared complete content digests and row counts across all **28 application tables**. The final public-host/offsite drills remain external gates.
+
+GitHub PR/commit/CI results are appended after publication. No deployment or owner release approval is implied by these results.

@@ -14,7 +14,7 @@ import { api, type Service } from "@/lib/api";
 import { useApp } from "./shell";
 import { Notice, ServiceCard, Empty } from "./services";
 export function AuthForm({ page }: { page: string }) {
-  const { refresh } = useApp();
+  const { refresh, config } = useApp();
   const router = useRouter();
   const [message, setMessage] = useState(""),
     [error, setError] = useState(""),
@@ -39,7 +39,8 @@ export function AuthForm({ page }: { page: string }) {
         <h1>{title}</h1>
         <p>
           Save useful services and help keep local information accurate. Basic
-          service discovery is always open to everyone.
+          service discovery is open to guests after public release. Controlled
+          pilot access requires operator approval.
         </p>
         <span className="auth-flower">
           <ShieldCheck size={65} strokeWidth={1} />
@@ -97,6 +98,14 @@ export function AuthForm({ page }: { page: string }) {
               const d = await api<{ message: string }>(path, "POST", data);
               if (!forgot && !reset && !verify) {
                 await refresh();
+                const security = await api<{
+                  mfa_required: boolean;
+                  mfa_enabled: boolean;
+                }>("auth/security");
+                if (security.mfa_required || security.mfa_enabled) {
+                  router.push("/dashboard/security/");
+                  return;
+                }
                 const next =
                   new URLSearchParams(location.search).get("next") ||
                   "/dashboard/";
@@ -105,7 +114,11 @@ export function AuthForm({ page }: { page: string }) {
                     ? next
                     : "/dashboard/",
                 );
-              } else setMessage(d.message);
+              } else {
+                setMessage(d.message);
+                if (reset || verify)
+                  history.replaceState(null, "", location.pathname);
+              }
             } catch (e) {
               setError((e as Error).message);
             } finally {
@@ -166,7 +179,10 @@ export function AuthForm({ page }: { page: string }) {
               <Link href="/privacy/">privacy notice</Link>.
             </label>
           )}
-          <button className="button full-width" disabled={busy}>
+          <button
+            className="button full-width"
+            disabled={busy || (register && config?.registration_open === false)}
+          >
             {busy
               ? "Please wait…"
               : register
@@ -192,7 +208,13 @@ export function AuthForm({ page }: { page: string }) {
             {register ? "Sign in" : "Create an account"}
           </Link>
         </p>
-        {(forgot || register) && (
+        {register && config?.registration_open === false && (
+          <Notice>
+            Registration is currently closed while account email and recovery
+            are prepared.
+          </Notice>
+        )}
+        {(forgot || register) && config?.mail_delivery === "capture" && (
           <small>
             Email delivery is not configured in this development release.
             Verification and recovery links are captured privately for the local
@@ -259,6 +281,7 @@ export function Dashboard({ page }: { page: string }) {
         <Link href="/dashboard/saved/">Saved services</Link>
         <Link href="/dashboard/reports/">My reports</Link>
         <Link href="/dashboard/settings/">Settings</Link>
+        <Link href="/dashboard/security/">Security</Link>
         <Link href="/dashboard/privacy/">Privacy</Link>
         {["admin", "super_admin", "moderator", "verification_officer"].includes(
           user.role,

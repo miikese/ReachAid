@@ -12,10 +12,10 @@ import (
 	"time"
 )
 
-const publicSelect = `SELECT jsonb_build_object('id',s.id,'organization_id',o.id,'organization',o.name,'name',s.name,'description',s.description,'category',s.category,'country',s.country,'state',s.state,'city',s.city,'public_address',s.public_address,'website',s.website,'phone',s.phone,'eligibility',s.eligibility,'cost',s.cost,'accessibility',s.accessibility,'hours',s.hours,'time_zone',s.time_zone,'languages',s.languages,'trust_status',s.trust_status,'source_category',s.source_category,'source_url',s.source_url,'last_verified_at',s.last_verified_at,'last_availability_at',s.last_availability_at,'review_due_at',s.review_due_at,'updated_at',s.updated_at,'latitude',ST_Y(s.location::geometry),'longitude',ST_X(s.location::geometry),'is_demo',s.is_demo,'service_status',s.service_status,'version',s.version) FROM services s JOIN organizations o ON o.id=s.organization_id`
+const publicSelect = `SELECT jsonb_build_object('id',s.id,'organization_id',o.id,'organization',o.name,'name',s.name,'description',s.description,'category',s.category,'country',s.country,'state',s.state,'city',s.city,'public_address',s.public_address,'website',s.website,'phone',s.phone,'eligibility',s.eligibility,'cost',s.cost,'fee_information',s.fee_information,'accessibility',s.accessibility,'hours',s.hours,'time_zone',s.time_zone,'languages',s.languages,'trust_status',s.trust_status,'source_category',s.source_category,'source_url',s.source_url,'last_verified_at',s.last_verified_at,'last_availability_at',s.last_availability_at,'review_due_at',s.review_due_at,'updated_at',s.updated_at,'latitude',ST_Y(s.location::geometry),'longitude',ST_X(s.location::geometry),'is_demo',s.is_demo,'service_status',s.service_status,'version',s.version,'field_confirmations',coalesce((SELECT jsonb_object_agg(f.field,jsonb_build_object('confirmed_at',f.confirmed_at,'expires_at',f.expires_at)) FROM field_confirmations f WHERE f.service_id=s.id),'{}'::jsonb)) FROM services s JOIN organizations o ON o.id=s.organization_id`
 
 func (s *Server) publicWhere() string {
-	return `s.publication_status='published' AND o.publication_status='published' AND s.trust_status<>'suspended' AND s.is_demo=$1`
+	return `s.publication_status='published' AND o.publication_status='published' AND s.trust_status NOT IN('suspended','disputed') AND s.is_demo=$1`
 }
 func (s *Server) readServices(r *http.Request, sql string, args ...any) ([]directory.Service, error) {
 	rows, e := s.DB.Query(r.Context(), sql, args...)
@@ -85,7 +85,7 @@ func (s *Server) directory(w http.ResponseWriter, r *http.Request, path string) 
 		return rawRows(w, rows, "items")
 	}
 	if path == "organizations" {
-		rows, e := s.DB.Query(ctx, "SELECT jsonb_build_object('id',o.id,'name',o.name,'description',o.description,'website',o.website) FROM organizations o WHERE o.publication_status='published' AND EXISTS(SELECT 1 FROM services s WHERE s.organization_id=o.id AND s.publication_status='published' AND s.is_demo=$1 AND s.trust_status<>'suspended') ORDER BY name LIMIT 100", s.Config.Demo)
+		rows, e := s.DB.Query(ctx, "SELECT jsonb_build_object('id',o.id,'name',o.name,'description',o.description,'website',o.website) FROM organizations o WHERE o.publication_status='published' AND EXISTS(SELECT 1 FROM services s WHERE s.organization_id=o.id AND s.publication_status='published' AND s.is_demo=$1 AND s.trust_status NOT IN('suspended','disputed')) ORDER BY name LIMIT 100", s.Config.Demo)
 		if e != nil {
 			return e
 		}
@@ -141,10 +141,10 @@ func (s *Server) directory(w http.ResponseWriter, r *http.Request, path string) 
 	if trust != "" && trust != "verified" && trust != "unverified" && trust != "needs-reconfirmation" && trust != "under-review" && trust != "disputed" {
 		return bad(400, "Invalid verification filter.")
 	}
-	where := s.publicWhere() + ` AND ($2='' OR s.name ILIKE '%'||$2||'%' OR s.description ILIKE '%'||$2||'%' OR s.city ILIKE '%'||$2||'%') AND ($3='' OR s.category=$3 OR s.category IN(SELECT id FROM categories WHERE parent_id=$3)) AND ($4='' OR s.country=$4) AND ($5='' OR lower(s.state)=lower($5)) AND ($6='' OR s.city ILIKE '%'||$6||'%') AND ($7='' OR CASE WHEN s.trust_status='verified' AND s.review_due_at<now() THEN 'needs-reconfirmation' ELSE s.trust_status END=$7) AND ($8='' OR (s.cost=$8 AND s.trust_status='verified' AND s.review_due_at>now())) AND ($9='' OR $9=ANY(s.accessibility)) AND ($10::double precision=0 OR ST_DWithin(s.location,ST_SetSRID(ST_MakePoint($12,$11),4326)::geography,$10*1000))`
+	where := s.publicWhere() + ` AND ($2='' OR s.name ILIKE '%'||$2||'%' OR s.description ILIKE '%'||$2||'%' OR s.city ILIKE '%'||$2||'%') AND ($3='' OR s.category=$3 OR s.category IN(SELECT id FROM categories WHERE parent_id=$3)) AND ($4='' OR s.country=$4) AND ($5='' OR lower(s.state)=lower($5)) AND ($6='' OR s.city ILIKE '%'||$6||'%') AND ($7='' OR CASE WHEN s.trust_status='verified' AND (s.review_due_at<=now() OR s.review_due_at IS NULL) THEN 'needs-reconfirmation' ELSE s.trust_status END=$7) AND ($8='' OR (s.cost=$8 AND (s.is_demo OR EXISTS(SELECT 1 FROM field_confirmations f WHERE f.service_id=s.id AND f.field='fees' AND f.expires_at>now())))) AND ($9='' OR $9=ANY(s.accessibility)) AND ($10::double precision=0 OR ST_DWithin(s.location,ST_SetSRID(ST_MakePoint($12,$11),4326)::geography,$10*1000))`
 	args := []any{s.Config.Demo, term, q.Get("category"), q.Get("country"), q.Get("state"), q.Get("city"), trust, q.Get("cost"), q.Get("accessibility"), radius, lat, lng}
 	if q.Get("open_now") == "true" {
-		where += ` AND s.hours->>lower(trim(to_char(now() AT TIME ZONE s.time_zone,'Day'))) ~ '^\d{2}:\d{2}-\d{2}:\d{2}$' AND to_char(now() AT TIME ZONE s.time_zone,'HH24:MI') >= split_part(s.hours->>lower(trim(to_char(now() AT TIME ZONE s.time_zone,'Day'))),'-',1) AND to_char(now() AT TIME ZONE s.time_zone,'HH24:MI') < split_part(s.hours->>lower(trim(to_char(now() AT TIME ZONE s.time_zone,'Day'))),'-',2)`
+		where += ` AND (s.is_demo OR EXISTS(SELECT 1 FROM field_confirmations f WHERE f.service_id=s.id AND f.field='hours' AND f.expires_at>now())) AND s.hours->>lower(trim(to_char(now() AT TIME ZONE s.time_zone,'Day'))) ~ '^\d{2}:\d{2}-\d{2}:\d{2}$' AND to_char(now() AT TIME ZONE s.time_zone,'HH24:MI') >= split_part(s.hours->>lower(trim(to_char(now() AT TIME ZONE s.time_zone,'Day'))),'-',1) AND to_char(now() AT TIME ZONE s.time_zone,'HH24:MI') < split_part(s.hours->>lower(trim(to_char(now() AT TIME ZONE s.time_zone,'Day'))),'-',2)`
 	}
 	var total int
 	if e = s.DB.QueryRow(ctx, "SELECT count(*) FROM services s JOIN organizations o ON o.id=s.organization_id WHERE "+where, args...).Scan(&total); e != nil {

@@ -13,35 +13,6 @@ import (
 func (s *Server) message(w http.ResponseWriter, message string) {
 	respond(w, 200, map[string]string{"message": message})
 }
-func (s *Server) mailToken(r *http.Request, id, purpose string) error {
-	if s.Config.Env == "production" {
-		return bad(503, "Email delivery is not configured. Contact the platform operator.")
-	}
-	token := auth.Token()
-	tx, e := s.DB.Begin(r.Context())
-	if e != nil {
-		return e
-	}
-	defer tx.Rollback(r.Context())
-	_, e = tx.Exec(r.Context(), "DELETE FROM verification_tokens WHERE user_id=$1 AND purpose=$2", id, purpose)
-	if e != nil {
-		return e
-	}
-	_, e = tx.Exec(r.Context(), "INSERT INTO verification_tokens(id,user_id,purpose,expires_at)VALUES($1,$2,$3,$4)", digest(token), id, purpose, time.Now().Add(time.Hour))
-	if e != nil {
-		return e
-	}
-	page := "/verify-email/?token="
-	if purpose == "reset" {
-		page = "/reset-password/?token="
-	}
-	payload, _ := json.Marshal(map[string]string{"url": s.Config.Origin + page + token, "delivery": "operator-only local capture; not sent"})
-	_, e = tx.Exec(r.Context(), "INSERT INTO mail_outbox(user_id,kind,payload)VALUES($1,$2,$3)", id, purpose, payload)
-	if e != nil {
-		return e
-	}
-	return tx.Commit(r.Context())
-}
 func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) error {
 	ctx := r.Context()
 	if path == "auth/me" && r.Method == "GET" {
@@ -54,6 +25,18 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 		return nil
 	}
 	if path == "auth/register" && r.Method == "POST" {
+		if s.Config.Live() && !s.Config.RegistrationOpen {
+			return bad(503, "Registration is closed until account email delivery and recovery are ready.")
+		}
+		if s.Config.Live() {
+			var unhealthy bool
+			if e := s.DB.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM mail_outbox WHERE kind IN('email','reset') AND ((status='failed' AND created_at>now()-interval '1 hour') OR (status IN('pending','sending') AND created_at<now()-interval '5 minutes')))").Scan(&unhealthy); e != nil {
+				return e
+			}
+			if unhealthy || s.Config.MailProvider != "resend" {
+				return bad(503, "Registration is temporarily paused while account email delivery recovers.")
+			}
+		}
 		if e := s.limit(r, "register", 4, time.Hour); e != nil {
 			return e
 		}
@@ -68,23 +51,33 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 		if !valid || directory.Required(d.Name, 2, 80) != nil || len(d.Password) < 12 || len(d.Password) > 128 || !d.Consent {
 			return bad(400, "Enter a valid name and email, a password of 12–128 characters, and accept the privacy notice.")
 		}
+		tx, e := s.DB.Begin(ctx)
+		if e != nil {
+			return e
+		}
+		defer tx.Rollback(ctx)
 		var id string
-		e := s.DB.QueryRow(ctx, "INSERT INTO users(email,name,password_hash)VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id::text", em, strings.TrimSpace(d.Name), auth.Hash(d.Password)).Scan(&id)
+		e = tx.QueryRow(ctx, "INSERT INTO users(email,name,password_hash)VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id::text", em, strings.TrimSpace(d.Name), auth.Hash(d.Password)).Scan(&id)
 		if e == pgx.ErrNoRows {
 			return bad(400, "An account could not be created with these details. Try signing in or resetting your password.")
 		}
 		if e != nil {
 			return e
 		}
+		if e = s.tokenInTx(ctx, tx, id, "email"); e != nil {
+			return e
+		}
+		if e = tx.Commit(ctx); e != nil {
+			return e
+		}
 		if e = s.session(w, r, id); e != nil {
 			return e
 		}
-		if s.Config.Env != "production" {
-			if e = s.mailToken(r, id, "email"); e != nil {
-				return e
-			}
+		message := "Account created. Check your email for a confirmation link."
+		if s.Config.MailProvider == "capture" {
+			message = "Account created. Email delivery is not enabled; a development verification link is captured for the operator."
 		}
-		respond(w, 201, map[string]string{"message": "Account created. Email delivery is not enabled; a development verification link is captured for the operator."})
+		respond(w, 201, map[string]string{"message": message})
 		return nil
 	}
 	if path == "auth/login" && r.Method == "POST" {
@@ -96,6 +89,10 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 			return e
 		}
 		em, _ := email(d.Email)
+		if e := s.limitIdentity(r, em, "login-account", 12, 15*time.Minute); e != nil {
+			return e
+		}
+
 		var id, hash string
 		var suspended bool
 		e := s.DB.QueryRow(ctx, "SELECT id::text,password_hash,suspended FROM users WHERE email=$1", em).Scan(&id, &hash, &suspended)
@@ -120,14 +117,20 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 			return e
 		}
 		em, _ := email(d.Email)
+		if e := s.limitIdentity(r, em, "forgot-account", 3, time.Hour); e != nil {
+			return e
+		}
 		var id string
 		e := s.DB.QueryRow(ctx, "SELECT id::text FROM users WHERE email=$1", em).Scan(&id)
-		if e == nil && s.Config.Env != "production" {
+		if s.Config.Live() && s.Config.MailProvider != "resend" {
+			return bad(503, "Account recovery is unavailable. Contact the platform operator.")
+		}
+		if e == nil {
 			if e = s.mailToken(r, id, "reset"); e != nil {
 				return e
 			}
 		}
-		s.message(w, "If an eligible account exists, recovery instructions will be prepared. Email delivery is not enabled in this development release.")
+		s.message(w, "If an eligible account exists, recovery instructions have been prepared. Check your email or contact the development operator.")
 		return nil
 	}
 	if (path == "auth/password/reset" || path == "auth/email/verify") && r.Method == "POST" {
@@ -169,11 +172,17 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 		if e != nil {
 			return e
 		}
+		if e = s.notify(ctx, tx, id, "security update"); e != nil {
+			return e
+		}
 		if e = tx.Commit(ctx); e != nil {
 			return e
 		}
 		s.message(w, "Your account has been updated. You can sign in.")
 		return nil
+	}
+	if handled, e := s.accountSecurity(w, r, path); handled {
+		return e
 	}
 	u, e := s.authorize(r)
 	if e != nil {
@@ -225,9 +234,44 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 			}
 			reports = append(reports, raw)
 		}
+		if e = rows.Err(); e != nil {
+			return e
+		}
+		rows.Close()
+		related := map[string]any{}
+		queries := map[string]string{
+			"organization_memberships": "SELECT to_jsonb(m) FROM organization_memberships m WHERE user_id=$1",
+			"organization_claims":      "SELECT to_jsonb(c) FROM organization_claims c WHERE submitted_by=$1",
+			"service_change_requests":  "SELECT to_jsonb(c) FROM service_change_requests c WHERE submitted_by=$1",
+			"verification_requests":    "SELECT to_jsonb(v) FROM verification_requests v WHERE submitted_by=$1",
+			"verification_appeals":     "SELECT to_jsonb(a) FROM verification_appeals a WHERE submitted_by=$1",
+			"team_invitations":         "SELECT to_jsonb(i)-'token_hash' FROM organization_invitations i WHERE invited_by=$1 OR invited_user=$1",
+			"ownership_transfers":      "SELECT to_jsonb(t) FROM ownership_transfers t WHERE requested_by=$1 OR recipient=$1",
+		}
+		for key, query := range queries {
+			data, e := s.DB.Query(ctx, query, u.ID)
+			if e != nil {
+				return e
+			}
+			items := []json.RawMessage{}
+			for data.Next() {
+				var raw []byte
+				if e = data.Scan(&raw); e != nil {
+					data.Close()
+					return e
+				}
+				items = append(items, raw)
+			}
+			err := data.Err()
+			data.Close()
+			if err != nil {
+				return err
+			}
+			related[key] = items
+		}
 		w.Header().Set("Content-Disposition", "attachment; filename=reachaid-account.json")
 		u.CSRF = ""
-		respond(w, 200, map[string]any{"account": u, "saved_services": saved, "reports": reports})
+		respond(w, 200, map[string]any{"account": u, "saved_services": saved, "reports": reports, "organization_data": related})
 		return rows.Err()
 	}
 	if path == "users/me" && r.Method == "DELETE" {
@@ -235,25 +279,38 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 		if e = readJSON(w, r, &d); e != nil {
 			return e
 		}
-		var hash string
-		if e = s.DB.QueryRow(ctx, "SELECT password_hash FROM users WHERE id=$1", u.ID).Scan(&hash); e != nil {
-			return e
-		}
-		if d.Confirmation != "DELETE" || !auth.Verify(d.Password, hash) {
-			return bad(400, "Confirm your password and type DELETE.")
-		}
-		var owns bool
-		if e = s.DB.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM organization_memberships WHERE user_id=$1 AND role='owner')", u.ID).Scan(&owns); e != nil {
-			return e
-		}
-		if owns {
-			return bad(409, "Transfer organisation ownership with the operator before deleting this account.")
-		}
-		_, e = s.DB.Exec(ctx, "DELETE FROM users WHERE id=$1", u.ID)
+		tx, e := s.DB.Begin(ctx)
 		if e != nil {
 			return e
 		}
-		http.SetCookie(w, &http.Cookie{Name: "reachaid_session", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		defer tx.Rollback(ctx)
+		var hash string
+		if e = tx.QueryRow(ctx, "SELECT password_hash FROM users WHERE id=$1 FOR UPDATE", u.ID).Scan(&hash); e != nil {
+			return e
+		}
+		if d.Confirmation != "DELETE" || len(d.Password) > 128 || !auth.Verify(d.Password, hash) {
+			return bad(400, "Confirm your password and type DELETE.")
+		}
+		var owns, mfa bool
+		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM organization_memberships WHERE user_id=$1 AND role='owner'),EXISTS(SELECT 1 FROM user_mfa WHERE user_id=$1 AND enabled)", u.ID).Scan(&owns, &mfa); e != nil {
+			return e
+		}
+		if owns {
+			return bad(409, "Transfer organisation ownership with an independent review before deleting this account.")
+		}
+		if mfa && !u.MFA {
+			return bad(403, "Confirm your second factor in account security before deleting this account.")
+		}
+		if _, e = tx.Exec(ctx, "DELETE FROM users WHERE id=$1", u.ID); e != nil {
+			return e
+		}
+		if _, e = tx.Exec(ctx, "INSERT INTO audit_logs(actor,action,resource_id,reason)VALUES($1,'account.deleted',$1,'Password-confirmed account deletion; private account data removed')", u.ID); e != nil {
+			return e
+		}
+		if e = tx.Commit(ctx); e != nil {
+			return e
+		}
+		s.clearCookie(w)
 		s.message(w, "Your account and saved services have been deleted. Moderation history is retained without your account contact details.")
 		return nil
 	}
