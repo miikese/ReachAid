@@ -77,7 +77,9 @@ try:
     if not url:
         raise RuntimeError("No temporary tunnel URL was returned.")
     env = os.environ.copy()
-    env.update({"DATABASE_URL": "postgres://reachaid:"+config["db_password"]+"@127.0.0.1:55436/reachaid?sslmode=disable", "RATE_LIMIT_SECRET":config["rate_secret"], "APP_ENV":"preview", "DEMO_MODE":"true", "PUBLIC_ORIGIN":url, "LISTEN_ADDR":"127.0.0.1:3201", "WEB_DIR":str(ROOT / "apps/web/out")})
+    # A temporary demo shares the development database. Keep its binding intact;
+    # staging and production require separate empty databases and forbid fixtures.
+    env.update({"DATABASE_URL": "postgres://reachaid:"+config["db_password"]+"@127.0.0.1:55436/reachaid?sslmode=disable", "RATE_LIMIT_SECRET":config["rate_secret"], "APP_ENV":"development", "DEMO_MODE":"true", "MAIL_PROVIDER":"capture", "PUBLIC_ORIGIN":url, "LISTEN_ADDR":"127.0.0.1:3201", "WEB_DIR":str(ROOT / "apps/web/out")})
     server = subprocess.Popen([str(binary)], env=env)
     children.append(server)
     for _ in range(60):
