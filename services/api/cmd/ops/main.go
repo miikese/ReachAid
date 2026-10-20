@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
 	"os"
-	"reachaid/api/internal/auth"
 	"reachaid/api/internal/importer"
 	"reachaid/api/internal/mailer"
 	"reachaid/api/internal/platform"
@@ -213,28 +212,9 @@ func main() {
 		}
 		fmt.Println("Six explicitly fictional DEMO services seeded; production searches exclude them")
 	case "bootstrap":
-		email := strings.ToLower(strings.TrimSpace(os.Getenv("OPERATOR_EMAIL")))
-		password := os.Getenv("OPERATOR_PASSWORD")
-		if !strings.Contains(email, "@") || len(password) < 16 {
-			log.Fatal("Set OPERATOR_EMAIL and a unique OPERATOR_PASSWORD of at least 16 characters through private environment configuration")
-		}
-		tx, e := db.Begin(ctx)
+		created, e := platform.BootstrapOperator(ctx, db, os.Getenv("OPERATOR_EMAIL"), os.Getenv("OPERATOR_PASSWORD"), os.Getenv("OPERATOR_TEMPORARY_PASSWORD") == "true")
 		if e != nil {
-			log.Fatal(e)
-		}
-		defer tx.Rollback(ctx)
-		var id string
-		var created bool
-		e = tx.QueryRow(ctx, "INSERT INTO users(email,name,password_hash,role,email_verified)VALUES($1,'ReachAid operator',$2,'super_admin',true) ON CONFLICT(email)DO UPDATE SET role='super_admin',email_verified=true RETURNING id::text,(xmax=0)", email, auth.Hash(password)).Scan(&id, &created)
-		if e != nil {
-			log.Fatal(e)
-		}
-		_, e = tx.Exec(ctx, "INSERT INTO audit_logs(actor,action,resource_id,reason)VALUES($1,'operator.bootstrap',$1,'Explicit local operator command; no public setup endpoint')", id)
-		if e != nil {
-			log.Fatal(e)
-		}
-		if e = tx.Commit(ctx); e != nil {
-			log.Fatal(e)
+			log.Fatal("Operator bootstrap failed: ", e)
 		}
 		if created {
 			fmt.Println("Operator created with the provided password.")

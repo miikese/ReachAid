@@ -164,7 +164,14 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 		if purpose == "email" {
 			_, e = tx.Exec(ctx, "UPDATE users SET email_verified=true WHERE id=$1", id)
 		} else {
-			_, e = tx.Exec(ctx, "UPDATE users SET password_hash=$2 WHERE id=$1", id, auth.Hash(d.Password))
+			var role string
+			if e = tx.QueryRow(ctx, "SELECT role FROM users WHERE id=$1 FOR UPDATE", id).Scan(&role); e != nil {
+				return e
+			}
+			if privilegedRole(role) && len(d.Password) < 16 {
+				return bad(400, "Operators must use a password of at least 16 characters.")
+			}
+			_, e = tx.Exec(ctx, "UPDATE users SET password_hash=$2,password_change_required=false WHERE id=$1", id, auth.Hash(d.Password))
 			if e == nil {
 				_, e = tx.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", id)
 			}

@@ -1,5 +1,13 @@
 # ReachAid continuation — 20 October 2026
 
+## Latest owner-directed increment
+
+The owner selected Railway **Free only** and authorized initial administrator provisioning. Railway rejected creation of a ReachAid project with `Free plan resource provision limit exceeded`; no paid upgrade, service, volume, or alteration of existing workloads occurred. Deployment remains blocked on free capacity or an approved empty project. See [the Railway pilot runbook](operations/railway.md); the temporary demo is still a workstation preview, not permanent hosting.
+
+Migration 003 and the operator bootstrap now support explicitly temporary credentials: they are Argon2id-hashed in the database and must be replaced with a 16-character operator password before protected access. Existing passwords remain unchanged when bootstrap is repeated. The authenticated password-change endpoint revokes all sessions and reset links; concurrent reauthentication is serialized so it cannot recreate revoked access. Hosted operators still require MFA and recent authentication. The authorized account was provisioned only in the development database; it has not been created on a remote host. The private initial account configuration is ignored by Git. No account password or identity is embedded in source, assets or these docs.
+
+Login offers opt-in remembered email, standard browser password-manager autocomplete, and operator routing to account setup or `/admin/`. Passwords and session tokens are never saved to browser storage. Local validation passed frontend lint/typecheck, three unit checks, the 47-page export, Go race/PostGIS integration and vet, and eight browser workflows including temporary operator onboarding, password replacement, remembered-email removal and admin authorization. Inspect the final commit's Actions result before merge. No merge or permanent deployment is implied.
+
 Repository: `/home/student/ReachAid`, `miikese/ReachAid`. Baseline main `fb901324c0f3104da04979942e03c586a69426aa`; PR #1 is confirmed merged. Work continues on `feat/real-world-production-readiness`. The old Phase 1 branch, workstation preview address and unrelated project status are historical; do not recreate them or assume they still run. No existing user password has been changed.
 
 ## Delivered increment

@@ -1,5 +1,7 @@
 # Deployment runbook
 
+The owner selected **Railway Free only**. Provisioning is currently blocked by the connected account's free resource limit; see [the Railway pilot runbook](railway.md) for the exact blocker and deployment steps. No paid upgrade was enabled.
+
 The production-readiness branch preserves Go serving Next.js assets and `/api/v1` under a single HTTPS origin. Start with the current [production deployment plan](../production/DEPLOYMENT-PLAN.md), [hosting comparison](../production/HOSTING-COMPARISON.md), [owner actions](../production/OWNER-ACTIONS.md), and [release gates](../production/PRELAUNCH-CHECKLIST.md).
 
 No permanent host, domain, real email account or public deployment is asserted. Live startup requires complete checksummed migrations, explicit staging/production database binding, no demo records, HTTPS, a non-owner runtime database role and separate MFA secrets. Registration stays closed until actual delivery/recovery tests are approved. Migration/backup credentials stay outside the web container.

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useApp } from "./shell";
 import { Notice } from "./services";
@@ -12,9 +13,12 @@ type Status = {
   mfa_required: boolean;
   active_sessions: number;
   reauthentication_due: boolean;
+  password_change_required: boolean;
+  is_operator: boolean;
 };
 export default function Security() {
   const { user, refresh } = useApp();
+  const router = useRouter();
   const [status, setStatus] = useState<Status | null>(null);
   const [secret, setSecret] = useState("");
   const [codes, setCodes] = useState<string[]>([]);
@@ -56,6 +60,9 @@ export default function Security() {
       }>(endpoint, "POST", {
         ...(f.has("password") ? { password: f.get("password") } : {}),
         ...(f.has("code") ? { code: f.get("code") } : {}),
+        ...(f.has("new_password")
+          ? { new_password: f.get("new_password") }
+          : {}),
       });
       setMessage(d.message);
       if (d.secret) setSecret(d.secret);
@@ -65,6 +72,10 @@ export default function Security() {
       }
       form.reset();
       await refresh();
+      if (endpoint === "auth/password/change") {
+        router.push("/login/?password=changed");
+        return;
+      }
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -105,6 +116,46 @@ export default function Security() {
           15 minutes before accessing operations.
         </Notice>
       )}
+      {status?.password_change_required && (
+        <Notice>
+          Replace your temporary password before opening your admin dashboard.
+          Choose a unique passphrase of at least 16 characters.
+        </Notice>
+      )}
+      <section className="form-card">
+        <h2>
+          {status?.password_change_required
+            ? "Replace temporary password"
+            : "Change password"}
+        </h2>
+        <p>All devices will be signed out after your password changes.</p>
+        <form onSubmit={(e) => submit(e, "auth/password/change")}>
+          <label className="field">
+            Current password
+            <input
+              name="password"
+              type="password"
+              required
+              maxLength={128}
+              autoComplete="current-password"
+            />
+          </label>
+          <label className="field">
+            New password
+            <input
+              name="new_password"
+              type="password"
+              required
+              minLength={status?.is_operator ? 16 : 12}
+              maxLength={128}
+              autoComplete="new-password"
+            />
+          </label>
+          <button className="button" disabled={busy}>
+            Update password and sign out
+          </button>
+        </form>
+      </section>
       {!user.email_verified && (
         <button
           className="button secondary"
@@ -125,7 +176,7 @@ export default function Security() {
           Resend email confirmation
         </button>
       )}
-      {!status?.mfa_enabled && (
+      {status && !status.mfa_enabled && !status.password_change_required && (
         <section className="form-card">
           <h2>Set up an authenticator</h2>
           <p>

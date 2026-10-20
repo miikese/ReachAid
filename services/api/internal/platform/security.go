@@ -24,6 +24,9 @@ func privilegedRole(role string) bool {
 	return role == "super_admin" || role == "admin" || role == "verification_officer" || role == "moderator"
 }
 func (s *Server) privileged(r *http.Request, u User) error {
+	if u.PasswordChangeRequired {
+		return bad(403, "Replace your temporary password in account security before accessing operations.")
+	}
 	var enabled bool
 	if e := s.DB.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM user_mfa WHERE user_id=$1 AND enabled)", u.ID).Scan(&enabled); e != nil {
 		return e
@@ -40,7 +43,7 @@ func (s *Server) privileged(r *http.Request, u User) error {
 	return nil
 }
 func (s *Server) accountSecurity(w http.ResponseWriter, r *http.Request, path string) (bool, error) {
-	if path != "auth/security" && path != "auth/reauthenticate" && path != "auth/logout-all" && path != "auth/email/resend" && !strings.HasPrefix(path, "auth/mfa/") {
+	if path != "auth/security" && path != "auth/password/change" && path != "auth/reauthenticate" && path != "auth/logout-all" && path != "auth/email/resend" && !strings.HasPrefix(path, "auth/mfa/") {
 		return false, nil
 	}
 	u, e := s.authorize(r)
@@ -58,7 +61,7 @@ func (s *Server) accountSecurity(w http.ResponseWriter, r *http.Request, path st
 		if e = s.DB.QueryRow(ctx, "SELECT coalesce((SELECT status FROM mail_outbox WHERE user_id=$1 AND kind='email' ORDER BY created_at DESC LIMIT 1),'none')", u.ID).Scan(&mailStatus); e != nil {
 			return true, e
 		}
-		respond(w, 200, map[string]any{"last_email_status": mailStatus, "mfa_enabled": enabled, "mfa_authenticated": u.MFA, "mfa_required": s.Config.Live() && privilegedRole(u.Role), "active_sessions": sessions, "reauthentication_due": time.Since(u.Reauth) > 15*time.Minute})
+		respond(w, 200, map[string]any{"last_email_status": mailStatus, "mfa_enabled": enabled, "mfa_authenticated": u.MFA, "mfa_required": s.Config.Live() && privilegedRole(u.Role), "active_sessions": sessions, "reauthentication_due": time.Since(u.Reauth) > 15*time.Minute, "password_change_required": u.PasswordChangeRequired, "is_operator": privilegedRole(u.Role)})
 		return true, nil
 	}
 	if r.Method != "POST" {
@@ -66,6 +69,9 @@ func (s *Server) accountSecurity(w http.ResponseWriter, r *http.Request, path st
 	}
 	if e = s.limit(r, "security-"+u.ID, 10, 15*time.Minute); e != nil {
 		return true, e
+	}
+	if path == "auth/password/change" {
+		return true, s.changePassword(w, r, u)
 	}
 	if path == "auth/email/resend" {
 		if u.Verified {
@@ -90,11 +96,17 @@ func (s *Server) accountSecurity(w http.ResponseWriter, r *http.Request, path st
 		return true, e
 	}
 	defer tx.Rollback(ctx)
+	// Serialize authentication elevation with password changes. Check the
+	// session again after acquiring the account lock, so a revoked request
+	// cannot recreate a session using an old password or second factor.
+	var hash string
+	if e = tx.QueryRow(ctx, "SELECT password_hash FROM users WHERE id=$1 FOR UPDATE", u.ID).Scan(&hash); e != nil {
+		return true, e
+	}
+	if e = activeSession(ctx, tx, r, u.ID); e != nil {
+		return true, e
+	}
 	if path != "auth/mfa/verify" && path != "auth/mfa/enable" {
-		var hash string
-		if e = tx.QueryRow(ctx, "SELECT password_hash FROM users WHERE id=$1", u.ID).Scan(&hash); e != nil {
-			return true, e
-		}
 		if len(d.Password) > 128 || !auth.Verify(d.Password, hash) {
 			return true, bad(401, "Password is incorrect.")
 		}

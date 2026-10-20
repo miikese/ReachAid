@@ -4,6 +4,8 @@ The branch extends the existing Go/PostgreSQL authorization boundary. No existin
 
 ## Delivered controls
 
+- Migration 003 adds temporary operator onboarding. Initial credentials are hashed and cannot access protected operations before replacement with a 16-character operator password. Authenticated password changes revoke all sessions and reset links; repeated bootstrap preserves existing passwords. Sign-in supports optional saved email and browser password managers; the application never stores passwords in browser storage or source.
+
 - Argon2id passwords and random hashed session/token identifiers; generic login errors and separate client/account throttles.
 - Same-origin mutation checks, custom request header, per-session CSRF token, HttpOnly/Secure/SameSite cookies; session rotation after login and authentication elevation; all-device logout and password-reset invalidation.
 - TOTP with authenticated encryption of secrets, independent live environment keys, bounded attempts, replay protection and hashed single-use recovery codes. Staging/production privileged operations require MFA and recent password authentication; a password-only session cannot read evidence/admin queues.

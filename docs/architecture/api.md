@@ -1,5 +1,7 @@
 # API contract and authorization
 
+`POST /auth/password/change` accepts the current `password` and a different `new_password`; operators require at least 16 characters, other accounts 12. It checks CSRF and any enrolled MFA, then revokes all sessions and password-reset tokens. Temporary bootstrap accounts can only inspect security, change their password, verify an existing factor or sign out until replacement succeeds. `/auth/security` exposes `password_change_required` and `is_operator`; login uses them to route operators to account setup or `/admin/`. Optional saved sign-in email is a device preference and does not extend the 12-hour session boundary.
+
 The implemented OpenAPI document is `packages/api-contract/openapi.json`. Routes use `/api/v1`, JSON bodies up to 16 KiB, no-store private responses, and RFC 9457-style problem objects (`type`, `title`, `status`, `detail`). Unknown fields and unbounded pagination are rejected.
 
 Public: config, categories/countries/areas, published organizations, service list/detail/search, and factual listing reports. Basic discovery has no account requirement. Synthetic records are selected by server mode only; a visitor query flag cannot enable them.

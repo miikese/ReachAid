@@ -3,6 +3,92 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const password = "A long unique E2E fixture passphrase";
+test("temporary operator changes password and remembers only their email", async ({
+  page,
+}) => {
+  const database = process.env.DATABASE_URL || "";
+  test.skip(
+    process.env.APP_ENV !== "test" ||
+      !new URL(database || "postgres://invalid/none").pathname.includes("test"),
+    "Requires an isolated test database",
+  );
+  const email = "onboarding-" + Date.now() + "@example.test";
+  const temporary = "Temp1234!";
+  const permanent = "A different unique operator test passphrase";
+  execFileSync("go", ["run", "./cmd/ops", "bootstrap"], {
+    cwd: "services/api",
+    env: {
+      ...process.env,
+      OPERATOR_EMAIL: email,
+      OPERATOR_PASSWORD: temporary,
+      OPERATOR_TEMPORARY_PASSWORD: "true",
+    },
+    encoding: "utf8",
+  });
+  await page.goto("/login/");
+  await expect(
+    page.getByLabel("Email address", { exact: true }),
+  ).toHaveAttribute("autocomplete", "username");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute(
+    "autocomplete",
+    "current-password",
+  );
+  await page.getByLabel("Email address", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(temporary);
+  await page.getByLabel("Remember my email on this device").check();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/security\//);
+  await expect(
+    page.getByRole("heading", {
+      name: "Replace temporary password",
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect((await page.request.get("/api/v1/admin/overview")).status()).toBe(403);
+  const change = page
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", {
+        name: "Replace temporary password",
+        exact: true,
+      }),
+    });
+  await change.getByLabel("Current password", { exact: true }).fill(temporary);
+  await change.getByLabel("New password", { exact: true }).fill(permanent);
+  await change
+    .getByRole("button", { name: "Update password and sign out" })
+    .click();
+  await expect(page).toHaveURL(/\/login\/\?password=changed/);
+  await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
+    email,
+  );
+  await expect(
+    page.getByLabel("Remember my email on this device"),
+  ).toBeChecked();
+  await page.getByLabel("Password", { exact: true }).fill(permanent);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\//);
+  expect((await page.request.get("/api/v1/admin/overview")).status()).toBe(200);
+  const stored = await page.evaluate(() => JSON.stringify(localStorage));
+  expect(stored).toContain(email);
+  expect(stored).not.toContain(temporary);
+  expect(stored).not.toContain(permanent);
+  const me = await (await page.request.get("/api/v1/auth/me")).json();
+  await page.request.post("/api/v1/auth/logout", {
+    headers: {
+      Origin: new URL(page.url()).origin,
+      "X-ReachAid-Request": "1",
+      "X-CSRF-Token": me.user.csrf,
+    },
+    data: {},
+  });
+  await page.goto("/login/");
+  await page.getByLabel("Remember my email on this device").uncheck();
+  await page.reload();
+  await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
+    "",
+  );
+});
 test("guest discovery, Trust Passport, HelpPath, correction and mobile navigation", async ({
   page,
 }) => {

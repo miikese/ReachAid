@@ -19,10 +19,27 @@ export function AuthForm({ page }: { page: string }) {
   const [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [rememberEmail, setRememberEmail] = useState(false);
   const register = page === "register",
     forgot = page === "forgot-password",
     reset = page === "reset-password",
     verify = page === "verify-email";
+  const login = !register && !forgot && !reset && !verify;
+  useEffect(() => {
+    if (!login) return;
+    Promise.resolve().then(() => {
+      if (new URLSearchParams(location.search).get("password") === "changed")
+        setMessage("Password updated. Sign in with your new password.");
+      try {
+        const saved = localStorage.getItem("reachaid-remembered-email") || "";
+        setEmail(saved);
+        setRememberEmail(Boolean(saved));
+      } catch {
+        // Browser storage may be disabled; signing in still works.
+      }
+    });
+  }, [login]);
   const title = register
     ? "A little closer to your community."
     : forgot
@@ -96,19 +113,37 @@ export function AuthForm({ page }: { page: string }) {
                 };
               }
               const d = await api<{ message: string }>(path, "POST", data);
+              if (login) {
+                try {
+                  if (rememberEmail)
+                    localStorage.setItem(
+                      "reachaid-remembered-email",
+                      email.trim(),
+                    );
+                  else localStorage.removeItem("reachaid-remembered-email");
+                } catch {
+                  // Remembering an email is optional.
+                }
+              }
               if (!forgot && !reset && !verify) {
                 await refresh();
                 const security = await api<{
                   mfa_required: boolean;
                   mfa_enabled: boolean;
+                  password_change_required: boolean;
+                  is_operator: boolean;
                 }>("auth/security");
-                if (security.mfa_required || security.mfa_enabled) {
+                if (
+                  security.password_change_required ||
+                  security.mfa_required ||
+                  security.mfa_enabled
+                ) {
                   router.push("/dashboard/security/");
                   return;
                 }
                 const next =
                   new URLSearchParams(location.search).get("next") ||
-                  "/dashboard/";
+                  (security.is_operator ? "/admin/" : "/dashboard/");
                 router.push(
                   next.startsWith("/") && !next.startsWith("//")
                     ? next
@@ -145,8 +180,10 @@ export function AuthForm({ page }: { page: string }) {
                 name="email"
                 type="email"
                 required
-                autoComplete="email"
+                autoComplete={login ? "username" : "email"}
                 maxLength={254}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
             </label>
           )}
@@ -178,6 +215,34 @@ export function AuthForm({ page }: { page: string }) {
               <Link href="/terms/">terms</Link> and have read the{" "}
               <Link href="/privacy/">privacy notice</Link>.
             </label>
+          )}
+          {login && (
+            <>
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  name="remember-email"
+                  checked={rememberEmail}
+                  onChange={(e) => {
+                    setRememberEmail(e.target.checked);
+                    if (!e.target.checked) {
+                      try {
+                        localStorage.removeItem("reachaid-remembered-email");
+                      } catch {
+                        /* Optional browser storage. */
+                      }
+                    }
+                  }}
+                />
+                Remember my email on this device
+              </label>
+              <p>
+                <small>
+                  Use your browser’s password manager to save your password.
+                  Leave this unchecked on a shared device.
+                </small>
+              </p>
+            </>
           )}
           <button
             className="button full-width"
@@ -294,8 +359,9 @@ export function Dashboard({ page }: { page: string }) {
         <div className="form-card">
           <h2>Your data. Your choices.</h2>
           <p>
-            Account information and reports are kept on the server. Passwords
-            and account records are never saved to browser storage.
+            Account information and reports are kept on the server. Remembering
+            your sign-in email on this device is optional. ReachAid never saves
+            your password in browser storage.
           </p>
           <button className="button secondary" onClick={download}>
             <Download size={16} />

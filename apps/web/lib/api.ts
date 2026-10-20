@@ -4,6 +4,7 @@ export type User = {
   name: string;
   role: string;
   email_verified: boolean;
+  password_change_required: boolean;
   csrf: string;
 };
 export type Category = {
@@ -57,7 +58,7 @@ export type Config = {
   release: string;
   mail_delivery: string;
   registration_open: boolean;
- release_state:string;
+  release_state: string;
   freshness_days: number;
 };
 let csrf = "";
