@@ -1,5 +1,7 @@
 # Deployment runbook
 
+**Current status, 21 October 2026:** ReachAid has stable Railway HTTPS hosting at https://reachaid-production.up.railway.app/, with a separate persistent PostGIS service and closed pilot access. Follow [Railway operations](railway.md) and [current deployment evidence](../production/DEPLOYMENT-STATUS.md). General public healthcare launch remains gated.
+
 The owner selected **Railway Free only** and explicitly authorized replacing SmartConvert with ReachAid. Its old services were removed, its original volume retained for recovery, and ReachAid received a separate PostgreSQL/PostGIS database. See [the Railway pilot runbook](railway.md) for the target origin, one-off setup and verification steps. No paid upgrade was enabled.
 
 The production-readiness branch preserves Go serving Next.js assets and `/api/v1` under a single HTTPS origin. Start with the current [production deployment plan](../production/DEPLOYMENT-PLAN.md), [hosting comparison](../production/HOSTING-COMPARISON.md), [owner actions](../production/OWNER-ACTIONS.md), and [release gates](../production/PRELAUNCH-CHECKLIST.md).

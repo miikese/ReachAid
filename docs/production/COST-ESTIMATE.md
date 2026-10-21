@@ -4,6 +4,7 @@ These are planning allowances, not orders or spending authorization. Taxes, exch
 
 | Configuration | Expected recurring cost | Material exclusions |
 | --- | --- | --- |
+| Existing Railway Free pilot | US$0 subscription, within the remaining free credit; current Free credit is $1/month | Not a quote for always-on operation; app/database usage can exhaust credit. Existing retained volume is not an independent backup. No upgrade authorized or enabled. |
 | Oracle eligible VM + self-hosted PostGIS + free email quota | Infrastructure can be US$0 within confirmed eligibility | Domain, offsite backup storage if no approved existing repository, maintenance and outage risk; idle reclamation/capacity restrictions |
 | Small DE/FI VM + Caddy/PostGIS + free email quota | VM reference €5.49/month before IPv4/tax; budget **€8–15/month** for host, small independent backups and contingency | Domain annual purchase, larger email/database use and operator labor |
 | Separate comparable staging VM | Budget another **€6–10/month**, or keep staging on local/eligible free infrastructure | Never share the production database to save this cost |

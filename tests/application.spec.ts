@@ -3,6 +3,44 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const password = "A long unique E2E fixture passphrase";
+test("closed pilot homepage explains access without implying an outage", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/auth/me", (route) =>
+    route.fulfill({ json: { user: null } }),
+  );
+  await page.route("**/api/v1/config", (route) =>
+    route.fulfill({
+      json: {
+        demo_mode: false,
+        release: "production",
+        release_state: "pilot",
+        registration_open: false,
+        mail_delivery: "capture",
+        freshness_days: 90,
+      },
+    }),
+  );
+  const directoryRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/services?"))
+      directoryRequests.push(request.url());
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "A careful start for local care." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Sign in with your pilot account" }),
+  ).toHaveAttribute("href", "/login/?next=/");
+  await expect(
+    page.getByText("No account needed", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "The directory is taking a moment." }),
+  ).toHaveCount(0);
+  expect(directoryRequests).toEqual([]);
+});
 test("temporary operator changes password and remembers only their email", async ({
   page,
 }) => {
@@ -45,14 +83,12 @@ test("temporary operator changes password and remembers only their email", async
     }),
   ).toBeVisible();
   expect((await page.request.get("/api/v1/admin/overview")).status()).toBe(403);
-  const change = page
-    .locator("section")
-    .filter({
-      has: page.getByRole("heading", {
-        name: "Replace temporary password",
-        exact: true,
-      }),
-    });
+  const change = page.locator("section").filter({
+    has: page.getByRole("heading", {
+      name: "Replace temporary password",
+      exact: true,
+    }),
+  });
   await change.getByLabel("Current password", { exact: true }).fill(temporary);
   await change.getByLabel("New password", { exact: true }).fill(permanent);
   await change

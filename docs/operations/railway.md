@@ -1,5 +1,7 @@
 # Railway free pilot
 
+**21 October status:** the existing web slot is deployed and healthy at https://reachaid-production.up.railway.app/. The service uses the repository Dockerfile pinned to an exact commit, production configuration and closed pilot access. Its persistent PostGIS database and restricted runtime credential were reused. No new service, volume, paid upgrade or domain was needed. Actual evidence and remaining gates are in [deployment status](../production/DEPLOYMENT-STATUS.md).
+
 The owner authorized **Railway Free only**, then explicitly requested removal of SmartConvert and replacement with ReachAid after new-project provisioning hit the Free plan limit. SmartConvert's three running services were removed; its original PostgreSQL 18 volume was detached and retained for recovery. It is not an independent verified backup. The existing project container retains its old dashboard label; the application services are ReachAid. No subscription, paid upgrade or overage was enabled, and marvellous-motors was left unchanged.
 
 A separate PostgreSQL 16/PostGIS service and new 500 MB persistent volume now serve the ReachAid pilot. The target HTTPS origin is `https://reachaid-production.up.railway.app`; actual health and deployment evidence must be checked before reporting it live. The application and setup job use different database credentials.

@@ -4,6 +4,7 @@ export type User = {
   name: string;
   role: string;
   email_verified: boolean;
+  pilot_access: boolean;
   password_change_required: boolean;
   csrf: string;
 };

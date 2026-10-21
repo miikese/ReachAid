@@ -1,5 +1,7 @@
 # Production readiness audit — 20 October 2026
 
+**21 October update:** the existing Phase 2 branch was recovered, its latest CI failure was fixed by remigrating the isolated database before browser fixtures, and the closed pilot was deployed on the already provisioned Railway web/PostGIS services. HTTPS/readiness/security/access and desktop/mobile smoke checks passed. This supersedes historical statements below that all hosting is blocked. Real email, verified providers, offsite recovery, policy review and public release remain open; see [deployment status](DEPLOYMENT-STATUS.md).
+
 Scope: repository `miikese/ReachAid`, baseline `fb901324c0f3104da04979942e03c586a69426aa`. GitHub confirms PR #1 merged on 19 October; local HEAD equals remote main. No open PRs or issues at audit start. Git HTTPS credentials are unavailable; authenticated GitHub connector provides repository access. No real production services or providers are asserted.
 
 ## Baseline findings
