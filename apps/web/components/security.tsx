@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useApp } from "./shell";
 import { Notice } from "./services";
+import { StaffActivation } from "./staff";
 
 type Status = {
   last_email_status: string;
@@ -90,6 +91,9 @@ export default function Security() {
       <nav className="workspace-nav">
         <Link href="/dashboard/">Account</Link>
         <Link href="/admin/">Operations</Link>
+        {user.role === "super_admin" && (
+          <Link href="/super-admin/">Super administrator</Link>
+        )}
       </nav>
       {message && <Notice>{message}</Notice>}
       {error && <Notice error>{error}</Notice>}
@@ -269,6 +273,19 @@ export default function Security() {
           </form>
         </section>
       )}
+      {status?.mfa_authenticated &&
+        !status.reauthentication_due &&
+        status.is_operator && (
+          <p>
+            <Link
+              className="button"
+              href={user.role === "super_admin" ? "/super-admin/" : "/admin/"}
+            >
+              Open your administration dashboard
+            </Link>
+          </p>
+        )}
+      <StaffActivation />
       <section className="form-card">
         <h2>Confirm your identity again</h2>
         <form onSubmit={(e) => submit(e, "auth/reauthenticate")}>

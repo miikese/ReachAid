@@ -2,7 +2,19 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { readFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { isolatedSQL } from "./database";
 const password = "A long unique E2E fixture passphrase";
+test.beforeEach(() => {
+  const database = process.env.DATABASE_URL || "";
+  if (
+    process.env.APP_ENV === "test" &&
+    new URL(database || "postgres://invalid/none").pathname.includes("test")
+  ) {
+    // Independent browser fixtures share one loopback IP. Keep real runtime
+    // throttles enabled and reset only the isolated test buckets per workflow.
+    isolatedSQL("DELETE FROM rate_limits");
+  }
+});
 test("closed pilot homepage explains access without implying an outage", async ({
   page,
 }) => {
@@ -41,6 +53,49 @@ test("closed pilot homepage explains access without implying an outage", async (
   ).toHaveCount(0);
   expect(directoryRequests).toEqual([]);
 });
+test("approved pilot operator sees access confirmation while keeping the current password", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/auth/me", (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: "10000000-0000-4000-8000-000000000111",
+          name: "Approved operator",
+          email: "approved@example.test",
+          role: "super_admin",
+          email_verified: true,
+          pilot_access: false,
+          password_change_required: false,
+          password_change_recommended: true,
+          csrf: "fixture-csrf",
+        },
+      },
+    }),
+  );
+  await page.route("**/api/v1/config", (route) =>
+    route.fulfill({
+      json: {
+        demo_mode: false,
+        release: "production",
+        release_state: "pilot",
+        registration_open: false,
+        mail_delivery: "capture",
+        freshness_days: 90,
+      },
+    }),
+  );
+  await page.goto("/about/");
+  await expect(
+    page.getByText("Your account has directory access.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Directory access is limited to accounts approved by the operator.",
+      { exact: false },
+    ),
+  ).toHaveCount(0);
+});
 test("operator can keep their initial password or change it and remembers only their email", async ({
   page,
 }) => {
@@ -51,18 +106,25 @@ test("operator can keep their initial password or change it and remembers only t
     "Requires an isolated test database",
   );
   const email = "onboarding-" + Date.now() + "@example.test";
-  const temporary = "Temp1234!";
+  const temporary = "Temp1234!fixture";
   const permanent = "A different unique operator test passphrase";
-  execFileSync("go", ["run", "./cmd/ops", "bootstrap"], {
-    cwd: "services/api",
-    env: {
-      ...process.env,
-      OPERATOR_EMAIL: email,
-      OPERATOR_PASSWORD: temporary,
-      OPERATOR_TEMPORARY_PASSWORD: "true",
+  const registered = await page.request.post("/api/v1/auth/register", {
+    headers: {
+      Origin: process.env.PUBLIC_ORIGIN || "http://127.0.0.1:3200",
+      "X-ReachAid-Request": "1",
     },
-    encoding: "utf8",
+    data: {
+      email,
+      name: "Isolated onboarding fixture",
+      password: temporary,
+      consent: true,
+    },
   });
+  expect(registered.status()).toBe(201);
+  // Only this isolated test fixture is elevated. Production bootstrap is one-time.
+  isolatedSQL(
+    `UPDATE users SET role='admin',email_verified=true,password_change_required=true WHERE email='${email}'`,
+  );
   await page.goto("/login/");
   await expect(
     page.getByLabel("Email address", { exact: true }),

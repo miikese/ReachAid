@@ -247,6 +247,10 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 		rows.Close()
 		related := map[string]any{}
 		queries := map[string]string{
+			"complaints":               "SELECT to_jsonb(c)-'input_digest'-'idempotency_key' FROM complaints c WHERE user_id=$1",
+			"complaint_messages":       "SELECT to_jsonb(m)-'author' FROM complaint_messages m JOIN complaints c ON c.id=m.complaint_id WHERE c.user_id=$1 AND NOT m.internal",
+			"complaint_history":        "SELECT to_jsonb(h)-'actor' FROM complaint_history h JOIN complaints c ON c.id=h.complaint_id WHERE c.user_id=$1",
+			"notifications":            "SELECT to_jsonb(n)-'user_id' FROM notifications n WHERE user_id=$1",
 			"organization_memberships": "SELECT to_jsonb(m) FROM organization_memberships m WHERE user_id=$1",
 			"organization_claims":      "SELECT to_jsonb(c) FROM organization_claims c WHERE submitted_by=$1",
 			"service_change_requests":  "SELECT to_jsonb(c) FROM service_change_requests c WHERE submitted_by=$1",
@@ -282,6 +286,9 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 		return rows.Err()
 	}
 	if path == "users/me" && r.Method == "DELETE" {
+		if privilegedRole(u.Role) {
+			return bad(409, "Staff accounts require an independently reviewed transfer or suspension before account deletion.")
+		}
 		var d struct{ Password, Confirmation string }
 		if e = readJSON(w, r, &d); e != nil {
 			return e

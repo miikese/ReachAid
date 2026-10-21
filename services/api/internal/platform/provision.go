@@ -137,6 +137,7 @@ func provisionRuntime(ctx context.Context, db *pgxpool.Pool, password string) er
 	_, e = tx.Exec(ctx, `GRANT USAGE ON SCHEMA public TO reachaid_app;
 		GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO reachaid_app;
 		REVOKE UPDATE,DELETE,TRUNCATE ON audit_logs FROM reachaid_app;
+		REVOKE UPDATE,DELETE,TRUNCATE ON complaint_history,staff_request_decisions FROM reachaid_app;
 		REVOKE ALL ON schema_migrations,deployment_environment,backup_runs FROM reachaid_app;
 		GRANT SELECT ON schema_migrations,deployment_environment,backup_runs TO reachaid_app;
 		REVOKE CREATE ON SCHEMA public FROM PUBLIC;`)

@@ -2637,3 +2637,17 @@ strong {
     transition: none !important;
   }
 }
+
+/* Private casework and staff oversight use the established ReachAid palette. */
+.case-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.case-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+.case-filters .field { flex: 1 1 11rem; }
+.case-timeline { list-style: none; padding: 0; margin-block: 1.5rem; }
+.case-timeline li { border-inline-start: 2px solid var(--line, #cdd8d0); padding: .5rem 1rem 1rem; margin-block: .5rem; overflow-wrap: anywhere; }
+.case-timeline small { display: block; margin-block: .3rem; }
+.table-scroll { width: 100%; overflow-x: auto; }
+.table-scroll table { width: 100%; border-collapse: collapse; text-align: start; }
+.table-scroll th, .table-scroll td { padding: 1rem; border-bottom: 1px solid var(--line, #cdd8d0); vertical-align: top; }
+.record-list article > .button { margin-block-start: .75rem; }
+.form-card details { margin-block: 1.5rem; }
+.form-card summary { cursor: pointer; font-weight: 600; }

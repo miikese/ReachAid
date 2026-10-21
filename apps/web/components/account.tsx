@@ -340,12 +340,15 @@ export function Dashboard({ page }: { page: string }) {
         <Link href="/dashboard/">Overview</Link>
         <Link href="/dashboard/saved/">Saved services</Link>
         <Link href="/dashboard/reports/">My reports</Link>
+        <Link href="/dashboard/complaints/">Private complaints</Link>
+        <Link href="/dashboard/notifications/">Notifications</Link>
         <Link href="/dashboard/settings/">Settings</Link>
         <Link href="/dashboard/security/">Security</Link>
         <Link href="/dashboard/privacy/">Privacy</Link>
         {["admin", "super_admin", "moderator", "verification_officer"].includes(
           user.role,
         ) && <Link href="/admin/">Administration</Link>}
+        {user.role === "super_admin" && <Link href="/super-admin/">Super administrator</Link>}
         <Link href="/provider/">Organization workspace</Link>
       </nav>
       {message && <Notice>{message}</Notice>}

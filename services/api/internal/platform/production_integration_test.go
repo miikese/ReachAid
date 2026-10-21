@@ -155,6 +155,8 @@ func TestProductionWorkflows(t *testing.T) {
 	if _, e = db.Exec(ctx, "UPDATE users SET role='verification_officer' WHERE id=$1", ownerID); e != nil {
 		t.Fatal(e)
 	}
+	call(owner, "POST", "auth/login", map[string]string{"email": "claimant@example.test", "password": password}, 200)
+	refresh(owner)
 	decision := map[string]any{"decision": "approved", "reason": "Independent evidence and authorized representative confirmed.", "independently_checked": true}
 	call(owner, "POST", "admin/claims/"+id+"/decision", decision, 409)
 	call(reviewer, "POST", "admin/claims/"+id+"/decision", decision, 200)
@@ -259,6 +261,8 @@ func TestProductionWorkflows(t *testing.T) {
 	if _, e = db.Exec(ctx, "UPDATE users SET role='admin' WHERE email='reviewer@example.test'"); e != nil {
 		t.Fatal(e)
 	}
+	call(reviewer, "POST", "auth/login", map[string]string{"email": "reviewer@example.test", "password": password}, 200)
+	refresh(reviewer)
 	call(reviewer, "POST", "admin/listings/"+service+"/safety", map[string]string{"status": "suspended", "reason": "Fixture safety investigation requires restricted publication."}, 200)
 	call(outsider, "GET", "services/"+service, nil, 404)
 	restoration := call(owner, "POST", "provider/verification-requests", map[string]string{"service_id": service, "source_category": "Fixture restoration evidence", "evidence_url": "https://example.test/restored", "private_note": "Fictional independent restoration evidence after safety review."}, 201)["id"].(string)

@@ -101,6 +101,7 @@ func TestOperatorBootstrapAndPasswordChange(t *testing.T) {
 	// requires MFA regardless of whether the account holder changes it.
 	s.Config.Env = "staging"
 	s.Config.ReleaseState = "staging"
+	call(browser, "GET", "services", nil, 200)
 	call(browser, "GET", "admin/overview", nil, 403)
 	call(browser, "POST", "auth/mfa/setup", map[string]string{"password": temporary}, 200)
 	call(browser, "POST", "auth/password/keep", map[string]string{}, 200)

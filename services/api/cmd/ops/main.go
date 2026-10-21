@@ -208,7 +208,7 @@ func main() {
 		if env == "production" || env == "staging" {
 			log.Fatal("Local capture is disabled in production")
 		}
-		rows, e := db.Query(ctx, "SELECT u.email,m.kind,m.payload::text FROM mail_outbox m JOIN users u ON u.id=m.user_id ORDER BY m.created_at DESC LIMIT 20")
+		rows, e := db.Query(ctx, "SELECT coalesce(m.recipient_email,u.email),m.kind,m.payload::text FROM mail_outbox m LEFT JOIN users u ON u.id=m.user_id WHERE m.recipient_email IS NOT NULL OR u.id IS NOT NULL ORDER BY m.created_at DESC LIMIT 20")
 		if e != nil {
 			log.Fatal(e)
 		}
@@ -221,6 +221,10 @@ func main() {
 			fmt.Println(email, kind, payload)
 		}
 	case "cleanup":
+		app := platform.Server{DB: db}
+		if e = app.ExpireStaffRequests(ctx); e != nil {
+			log.Fatal("Staff invitation expiration failed")
+		}
 		_, e = db.Exec(ctx, "DELETE FROM sessions WHERE expires_at<now();DELETE FROM verification_tokens WHERE expires_at<now();DELETE FROM rate_limits WHERE expires_at<now();DELETE FROM mail_outbox WHERE created_at<now()-interval '7 days' AND status NOT IN('pending','sending')")
 		if e != nil {
 			log.Fatal(e)

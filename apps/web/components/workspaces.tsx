@@ -590,6 +590,9 @@ export function Admin({ page }: { page: string }) {
         Accountable decisions.
       </h1>
       <nav className="workspace-nav" aria-label="Administration">
+        {user.role === "super_admin" && <Link href="/super-admin/">Super administrator</Link>}
+        <Link href="/admin/complaints/">Assigned complaints</Link>
+        <Link href="/admin/account-requests/">Staff requests</Link>
         <Link href="/admin/">Overview</Link>
         <Link href="/admin/verifications/">Verifications</Link>
         <Link href="/admin/claims/">Ownership claims</Link>

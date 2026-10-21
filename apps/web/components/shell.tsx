@@ -159,8 +159,25 @@ export function Shell({ children }: { children: ReactNode }) {
               {config.release_state === "pilot" ? "PILOT" : "STAGING"}
             </strong>
             <span>
-              Directory access is limited to accounts approved by the operator.{" "}
-              <Link href="/login/">Sign in</Link>
+              {user ? (
+                user.email_verified &&
+                (user.pilot_access ||
+                  [
+                    "super_admin",
+                    "admin",
+                    "verification_officer",
+                    "moderator",
+                  ].includes(user.role)) ? (
+                  "Your account has directory access."
+                ) : (
+                  "Your account is awaiting pilot access approval."
+                )
+              ) : (
+                <>
+                  Directory access is limited to accounts approved by the
+                  operator. <Link href="/login/">Sign in</Link>
+                </>
+              )}
             </span>
           </div>
         )}
