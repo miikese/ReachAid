@@ -7,47 +7,53 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"reachaid/api/internal/mailer"
 	"reachaid/api/internal/platform"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
 )
 
 func main() {
 	ctx := context.Background()
-	origin := os.Getenv("PUBLIC_ORIGIN")
-	env := os.Getenv("APP_ENV")
-	if env == "" {
-		env = "development"
-	}
-	if origin == "" {
-		origin = "http://127.0.0.1:3200"
-	}
-	if env == "production" && !strings.HasPrefix(origin, "https://") {
-		slog.Error("PUBLIC_ORIGIN must use HTTPS in production")
+	c, e := platform.ConfigFromEnv()
+	if e != nil {
+		slog.Error("invalid configuration", "reason", e.Error())
 		os.Exit(1)
 	}
-	db, e := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	startupCtx, cancelStartup := context.WithTimeout(ctx, 15*time.Second)
+	defer cancelStartup()
+	db, e := pgxpool.New(startupCtx, os.Getenv("DATABASE_URL"))
 	if e != nil {
 		slog.Error("database configuration failed")
 		os.Exit(1)
 	}
 	defer db.Close()
-	if e = db.Ping(ctx); e != nil {
+	if e = db.Ping(startupCtx); e != nil {
 		slog.Error("database unavailable")
 		os.Exit(1)
 	}
-	secret := os.Getenv("RATE_LIMIT_SECRET")
-	if len(secret) < 32 {
-		slog.Error("RATE_LIMIT_SECRET must contain at least 32 characters")
+	if e = platform.ValidateDatabase(startupCtx, db, c); e != nil {
+		slog.Error("database readiness failed", "reason", e.Error())
 		os.Exit(1)
 	}
-	days, _ := strconv.Atoi(os.Getenv("FRESHNESS_DAYS"))
-	if days < 1 {
-		days = 90
+	app := platform.New(db, c)
+	workerCtx, cancelWorker := context.WithCancel(ctx)
+	defer cancelWorker()
+	if c.MailProvider == "resend" {
+		go func() {
+			sender := mailer.Resend{APIKey: c.MailAPIKey, From: c.MailFrom}
+			for {
+				if e := app.DeliverMail(workerCtx, sender); e != nil {
+					slog.Error("mail worker failed")
+				}
+				select {
+				case <-workerCtx.Done():
+					return
+				case <-time.After(10 * time.Second):
+				}
+			}
+		}()
 	}
-	app := platform.New(db, platform.Config{Origin: origin, Env: env, StaticDir: os.Getenv("WEB_DIR"), RateSecret: secret, Demo: os.Getenv("DEMO_MODE") == "true", FreshnessDays: days})
 	addr := os.Getenv("LISTEN_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:3200"
@@ -61,7 +67,7 @@ func main() {
 		defer cancel()
 		srv.Shutdown(shutdown)
 	}()
-	slog.Info("ReachAid listening", "address", addr, "release", "development")
+	slog.Info("ReachAid listening", "address", addr, "environment", c.Env)
 	if e = srv.ListenAndServe(); e != nil && e != http.ErrServerClosed {
 		slog.Error("server stopped")
 		os.Exit(1)

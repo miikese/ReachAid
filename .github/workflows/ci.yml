@@ -17,7 +17,7 @@ jobs:
           POSTGRES_DB: reachaid_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U reachaid -d reachaid_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U reachaid -d reachaid_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       DATABASE_URL: postgres://reachaid:ci-isolated-database-password@127.0.0.1:5432/reachaid_test?sslmode=disable
@@ -47,6 +47,7 @@ jobs:
       - run: npm run lint && npm run typecheck && npm test && npm run build
       - run: |
           export OPERATOR_EMAIL="$E2E_OPERATOR_EMAIL" OPERATOR_PASSWORD="$E2E_OPERATOR_PASSWORD"
+          go run ./cmd/ops migrate
           go run ./cmd/ops seed-demo
           go run ./cmd/ops bootstrap
           go build -o ../../.reachaid-api ./cmd/server
@@ -58,3 +59,18 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: |
           if git grep -nE '(btly_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|BEGIN (RSA |EC )?PRIVATE KEY)' -- ':!package-lock.json'; then exit 1; fi
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/container-check.sh
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+        working-directory: services/api

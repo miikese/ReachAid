@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { api, type Service, query } from "@/lib/api";
 import { ServiceCard, Empty } from "./services";
+import { useApp } from "./shell";
 const categories = [
   {
     id: "healthcare",
@@ -94,15 +95,39 @@ export function SearchForm({
   );
 }
 export default function Home() {
+  const { config, user } = useApp();
+  const controlled =
+    !!config &&
+    ["staging", "production"].includes(config.release) &&
+    config.release_state !== "public";
+  const admitted =
+    !!user &&
+    user.email_verified &&
+    (user.pilot_access ||
+      ["super_admin", "admin", "verification_officer", "moderator"].includes(
+        user.role,
+      ));
   const [items, setItems] = useState<Service[] | null>(null),
     [error, setError] = useState(false);
   useEffect(() => {
+    if (!config || (controlled && !admitted)) return;
+    let active = true;
     api<{ items: Service[] }>(
       "services?" + query({ category: "healthcare", city: "Otukpo", limit: 3 }),
     )
-      .then((d) => setItems(d.items))
-      .catch(() => setError(true));
-  }, []);
+      .then((d) => {
+        if (active) {
+          setItems(d.items);
+          setError(false);
+        }
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [config, controlled, admitted, user?.id]);
   return (
     <>
       <section className="home-hero container">
@@ -130,7 +155,7 @@ export default function Home() {
             </span>
             <span>
               <Check size={14} />
-              No account needed
+              {controlled ? "Approved pilot accounts" : "No account needed"}
             </span>
             <span>
               <Check size={14} />
@@ -240,7 +265,7 @@ export default function Home() {
         </div>
         <p className="category-footnote">
           We’re building the directory carefully, starting with healthcare.
-          Coverage in other categories is still growing.
+          Other categories will follow after the healthcare pilot is reviewed.
         </p>
       </section>
       <section className="helppath-strip container">
@@ -271,7 +296,18 @@ export default function Home() {
             Explore healthcare <ArrowRight size={16} />
           </Link>
         </div>
-        {error ? (
+        {controlled && !admitted ? (
+          <Empty title="A careful start for local care.">
+            Directory access is currently limited to accounts approved by the
+            operator. Public access will open after onboarding and launch
+            checks.{" "}
+            {!user ? (
+              <Link href="/login/?next=/">Sign in with your pilot account</Link>
+            ) : (
+              "Ask the operator to review your pilot access."
+            )}
+          </Empty>
+        ) : error ? (
           <Empty title="The directory is taking a moment.">
             Check your connection and <Link href="/">reload the page</Link> to
             try again.

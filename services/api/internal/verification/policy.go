@@ -2,10 +2,13 @@ package verification
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
 const FreshnessDays = 90
+
+var FieldDays = map[string]int{"identity": 365, "contact": 90, "hours": 30, "services": 90, "accessibility": 180, "availability": 1, "fees": 90}
 
 func Decision(current, next, reason, reviewer, submitter string, member bool) error {
 	if current != "submitted" {
@@ -17,7 +20,7 @@ func Decision(current, next, reason, reviewer, submitter string, member bool) er
 	if next != "approved" && next != "rejected" && next != "needs-information" {
 		return errors.New("invalid decision")
 	}
-	if len([]rune(reason)) < 15 {
+	if len([]rune(strings.TrimSpace(reason))) < 15 || len([]rune(reason)) > 2000 {
 		return errors.New("a documented decision reason is required")
 	}
 	return nil

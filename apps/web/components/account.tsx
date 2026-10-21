@@ -14,15 +14,32 @@ import { api, type Service } from "@/lib/api";
 import { useApp } from "./shell";
 import { Notice, ServiceCard, Empty } from "./services";
 export function AuthForm({ page }: { page: string }) {
-  const { refresh } = useApp();
+  const { refresh, config } = useApp();
   const router = useRouter();
   const [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [rememberEmail, setRememberEmail] = useState(false);
   const register = page === "register",
     forgot = page === "forgot-password",
     reset = page === "reset-password",
     verify = page === "verify-email";
+  const login = !register && !forgot && !reset && !verify;
+  useEffect(() => {
+    if (!login) return;
+    Promise.resolve().then(() => {
+      if (new URLSearchParams(location.search).get("password") === "changed")
+        setMessage("Password updated. Sign in with your new password.");
+      try {
+        const saved = localStorage.getItem("reachaid-remembered-email") || "";
+        setEmail(saved);
+        setRememberEmail(Boolean(saved));
+      } catch {
+        // Browser storage may be disabled; signing in still works.
+      }
+    });
+  }, [login]);
   const title = register
     ? "A little closer to your community."
     : forgot
@@ -39,7 +56,8 @@ export function AuthForm({ page }: { page: string }) {
         <h1>{title}</h1>
         <p>
           Save useful services and help keep local information accurate. Basic
-          service discovery is always open to everyone.
+          service discovery is open to guests after public release. Controlled
+          pilot access requires operator approval.
         </p>
         <span className="auth-flower">
           <ShieldCheck size={65} strokeWidth={1} />
@@ -95,17 +113,42 @@ export function AuthForm({ page }: { page: string }) {
                 };
               }
               const d = await api<{ message: string }>(path, "POST", data);
+              if (login) {
+                try {
+                  if (rememberEmail)
+                    localStorage.setItem(
+                      "reachaid-remembered-email",
+                      email.trim(),
+                    );
+                  else localStorage.removeItem("reachaid-remembered-email");
+                } catch {
+                  // Remembering an email is optional.
+                }
+              }
               if (!forgot && !reset && !verify) {
                 await refresh();
+                const security = await api<{
+                  mfa_required: boolean;
+                  mfa_enabled: boolean;
+                  is_operator: boolean;
+                }>("auth/security");
+                if (security.mfa_required || security.mfa_enabled) {
+                  router.push("/dashboard/security/");
+                  return;
+                }
                 const next =
                   new URLSearchParams(location.search).get("next") ||
-                  "/dashboard/";
+                  (security.is_operator ? "/admin/" : "/dashboard/");
                 router.push(
                   next.startsWith("/") && !next.startsWith("//")
                     ? next
                     : "/dashboard/",
                 );
-              } else setMessage(d.message);
+              } else {
+                setMessage(d.message);
+                if (reset || verify)
+                  history.replaceState(null, "", location.pathname);
+              }
             } catch (e) {
               setError((e as Error).message);
             } finally {
@@ -132,8 +175,10 @@ export function AuthForm({ page }: { page: string }) {
                 name="email"
                 type="email"
                 required
-                autoComplete="email"
+                autoComplete={login ? "username" : "email"}
                 maxLength={254}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
             </label>
           )}
@@ -166,7 +211,38 @@ export function AuthForm({ page }: { page: string }) {
               <Link href="/privacy/">privacy notice</Link>.
             </label>
           )}
-          <button className="button full-width" disabled={busy}>
+          {login && (
+            <>
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  name="remember-email"
+                  checked={rememberEmail}
+                  onChange={(e) => {
+                    setRememberEmail(e.target.checked);
+                    if (!e.target.checked) {
+                      try {
+                        localStorage.removeItem("reachaid-remembered-email");
+                      } catch {
+                        /* Optional browser storage. */
+                      }
+                    }
+                  }}
+                />
+                Remember my email on this device
+              </label>
+              <p>
+                <small>
+                  Use your browser’s password manager to save your password.
+                  Leave this unchecked on a shared device.
+                </small>
+              </p>
+            </>
+          )}
+          <button
+            className="button full-width"
+            disabled={busy || (register && config?.registration_open === false)}
+          >
             {busy
               ? "Please wait…"
               : register
@@ -192,7 +268,13 @@ export function AuthForm({ page }: { page: string }) {
             {register ? "Sign in" : "Create an account"}
           </Link>
         </p>
-        {(forgot || register) && (
+        {register && config?.registration_open === false && (
+          <Notice>
+            Registration is currently closed while account email and recovery
+            are prepared.
+          </Notice>
+        )}
+        {(forgot || register) && config?.mail_delivery === "capture" && (
           <small>
             Email delivery is not configured in this development release.
             Verification and recovery links are captured privately for the local
@@ -259,6 +341,7 @@ export function Dashboard({ page }: { page: string }) {
         <Link href="/dashboard/saved/">Saved services</Link>
         <Link href="/dashboard/reports/">My reports</Link>
         <Link href="/dashboard/settings/">Settings</Link>
+        <Link href="/dashboard/security/">Security</Link>
         <Link href="/dashboard/privacy/">Privacy</Link>
         {["admin", "super_admin", "moderator", "verification_officer"].includes(
           user.role,
@@ -271,8 +354,9 @@ export function Dashboard({ page }: { page: string }) {
         <div className="form-card">
           <h2>Your data. Your choices.</h2>
           <p>
-            Account information and reports are kept on the server. Passwords
-            and account records are never saved to browser storage.
+            Account information and reports are kept on the server. Remembering
+            your sign-in email on this device is optional. ReachAid never saves
+            your password in browser storage.
           </p>
           <button className="button secondary" onClick={download}>
             <Download size={16} />

@@ -4,6 +4,7 @@ import Detail, { Report } from "@/components/detail";
 import { AuthForm, Dashboard } from "@/components/account";
 import { Provider, Admin } from "@/components/workspaces";
 import { Information, Join } from "@/components/information";
+import Security from "@/components/security";
 import Organizations from "@/components/organizations";
 const routes = [
   "about",
@@ -32,6 +33,7 @@ const routes = [
   "dashboard/reports",
   "dashboard/settings",
   "dashboard/privacy",
+  "dashboard/security",
   "provider",
   "provider/organization",
   "provider/services",
@@ -39,6 +41,12 @@ const routes = [
   "admin",
   "admin/users",
   "admin/verifications",
+  "admin/claims",
+  "admin/changes",
+  "admin/transfers",
+  "admin/appeals",
+  "admin/listings",
+  "admin/operations",
   "admin/moderation",
   "admin/analytics",
   "admin/audit-logs",
@@ -85,6 +93,7 @@ export default async function Page({
     ].includes(page)
   )
     return <AuthForm page={page} />;
+  if (page === "dashboard/security") return <Security />;
   if (page.startsWith("dashboard")) return <Dashboard page={page} />;
   if (page === "provider" || page.startsWith("provider/")) return <Provider />;
   if (page === "admin" || page.startsWith("admin/"))

@@ -100,8 +100,12 @@ const articles: Record<
         "You may choose to cache previously viewed public service information on this device. It may be stale. Disable the option to clear the cache. Search queries and private records are not cached.",
       ],
       [
+        "Remembering your sign-in email.",
+        "The optional Remember my email setting saves your email on this device. Uncheck it on the sign-in page to remove the saved email. Password saving is managed by your browser’s password manager; ReachAid does not store passwords in browser storage.",
+      ],
+      [
         "Retention & launch review.",
-        "Session and token expiry are enforced at access time. The operator cleanup job removes expired records and local captured mail older than 24 hours. Audit retention and lawful bases need approval before real personal data is onboarded.",
+        "Session and token expiry are enforced at access time. Operator cleanup removes expired credentials and terminal mail jobs older than seven days. Audit and organizational evidence retention and lawful bases need owner and legal approval before real personal data is onboarded.",
       ],
     ],
   },

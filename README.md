@@ -2,7 +2,7 @@
 
 Find help. Build hope. Connect communities.
 
-ReachAid is a standalone, local-first development application for explainable essential-service discovery. Initial intended community: Otukpo, Benue, Nigeria. General healthcare is the first focus. **This is an internal development demo, not a production assistance service. All seeded organizations are fictional.**
+ReachAid connects people with explainable essential-service information, starting with healthcare in Otukpo, Benue, Nigeria. **Hosted closed pilot:** https://reachaid-production.up.railway.app/. Directory access requires an approved account; public registration remains closed pending real email verification and recovery. No genuine providers have been verified by this development work. Fictional fixtures are restricted to isolated development/test databases and are forbidden on the hosted pilot.
 
 ## Working software
 
@@ -11,13 +11,15 @@ ReachAid is a standalone, local-first development application for explainable es
 - Deterministic three-step HelpPath. Trust Passport exposes sources, review dates, staleness and unknown availability.
 - Private guest corrections with rate limits, transactional deduplication, moderation states and audit events.
 - Argon2id accounts, HttpOnly sessions, CSRF protection, bookmarks, settings, export and password-confirmed account deletion.
-- Email verification and reset through an **operator-only local capture**, not delivered email.
-- Organization-scoped drafts, service submissions, private evidence references, independent review, self-approval protection, moderator queues and real aggregate counts.
+- Transactional email adapter with a durable, bounded-retry outbox and operator-only capture for development. Real delivery still needs a verified sender domain and credentials.
+- Organization-scoped drafts, existing-listing ownership claims, staff invitations, recipient-consented reviewed transfers, versioned service changes, verification assignment/appeals, field-level freshness, restricted evidence, moderation and real operational counts.
+- Encrypted TOTP setup, one-time recovery codes, session rotation/all-device logout, privileged live MFA and password reauthentication.
+- Authorized CSV import with dry-run, provenance, idempotency and safe draft reversal; no registry scraping or automatic verification.
 - Installable PWA shell and explicit opt-in caching of at most 30 public service details. No private account or search-history caching.
 
 ## Requirements and first run
 
-Node 22+, npm, Go 1.26+, PostgreSQL 16 with PostGIS, Python 3 for optional local tooling. Run `npm ci` from this repository. With Docker access, set unique `POSTGRES_PASSWORD` and `RATE_LIMIT_SECRET`, then run `docker compose up -d db`. Create a separate `reachaid_test` database for destructive integration fixtures. Export the values from `.env.example` privately, then:
+Node 22.23.3+, npm, Go 1.26.10+, PostgreSQL 16 with PostGIS, Python 3 for optional local tooling. Run `npm ci` from this repository. With Docker access, set unique `POSTGRES_PASSWORD` and `RATE_LIMIT_SECRET`, then run `docker compose up -d db`. Create a separate `reachaid_test` database for destructive integration fixtures. Export the values from `.env.example` privately, then:
 
 ```sh
 cd services/api
@@ -38,7 +40,9 @@ On the original restricted Ubuntu workspace, PostgreSQL/PostGIS have been extrac
 
 There is no default administrator password or setup URL. Run `go run ./cmd/ops bootstrap` with private `OPERATOR_EMAIL` and a unique `OPERATOR_PASSWORD` of at least 16 characters. This explicitly provisions a verified super administrator and audits the action. It does not change an existing account's password. The local convenience bootstrap saves credentials only for a newly created account to ignored `.runtime/operator.json` with mode 0600. An existing account retains its password; no replacement credential file is written. Never commit this file.
 
-`go run ./cmd/ops mail` displays local captured verification/reset links to an authorized terminal operator. `go run ./cmd/ops cleanup` removes expired ephemeral records. Configure the cleanup command on a schedule before pilot use.
+`go run ./cmd/ops mail` displays development capture only to an authorized terminal operator. `ops cleanup` removes expired ephemeral records; `ops reminders` queues deduplicated reverification messages. The server processes configured real email with bounded retries. Configure hourly cleanup, daily reminders and encrypted backups before pilot use.
+
+For staging/production, run controlled migrations and `ops bind-environment` against a new separate database. Use a non-owner runtime database role, HTTPS, a private MFA encryption key and an approved real sender. Registration stays closed until delivery and recovery are tested and explicitly enabled. See [.env.example](.env.example) and [deployment plan](docs/production/DEPLOYMENT-PLAN.md).
 
 ## Validation
 
@@ -59,8 +63,10 @@ Playwright uses installed Chrome by default; set `CHROME_BIN` when needed. Start
 
 ## Status and limits
 
-The foundational directory, account and independent review paths work locally. Existing-organization ownership claims, invitations, reviewed change approval, richer organization maintenance, real mail delivery, stronger privileged authentication and advanced notifications still need implementation. Referrals, payments, AI recommendations and live emergency response are disabled or absent. No real listings have been onboarded. No legal compliance, formal HSDS conformance or WCAG certification is claimed.
+The directory and production-readiness increment have working database/API/UI paths and a hosted closed pilot. Real sender credentials and inbox verification, offsite recovery, independent security/privacy review, richer organization maintenance and genuine local provider onboarding remain release gates. Referrals, payments, AI recommendations and live emergency response are disabled or absent. No real listings have been onboarded. No legal compliance, formal HSDS conformance or WCAG certification is claimed.
 
-The working source is maintained in the private `miikese/ReachAid` repository. Permanent cloud hosting is not yet configured. A temporary HTTPS demonstration can run from this computer using `python3 scripts/share-preview.py start`; it stops when the computer or tunnel stops. See [development report](docs/DEVELOPMENT-REPORT.md), [roadmap](docs/product/roadmap.md), [deployment](docs/operations/deployment.md), and [continuation](docs/CONTINUE.md) for the actual current state.
+The working source is maintained in the private `miikese/ReachAid` repository. Railway now serves the closed pilot using a dedicated persistent PostGIS database and managed HTTPS. Its free credit is finite; see [deployment status](docs/production/DEPLOYMENT-STATUS.md) for evidence and limits. The optional development tunnel requires separately configured local tooling and is not used for this hosted deployment. See [roadmap](docs/product/roadmap.md), [deployment](docs/operations/deployment.md), and [continuation](docs/CONTINUE.md) for the current state.
 
 Screenshot outputs are generated by browser validation into ignored `.runtime/`. Review the running app for the current design.
+
+Start the production handoff at [owner actions](docs/production/OWNER-ACTIONS.md), [readiness audit](docs/production/PRODUCTION-READINESS-AUDIT.md) and [release gates](docs/production/PRELAUNCH-CHECKLIST.md). Code completion, deployed services, independently verified data and approval are tracked separately. Nothing is automatically merged or launched.

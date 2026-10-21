@@ -3,33 +3,152 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
 	"os"
-	"reachaid/api/internal/auth"
+	"reachaid/api/internal/importer"
+	"reachaid/api/internal/mailer"
+	"reachaid/api/internal/platform"
 	"reachaid/api/migrations"
 	"strings"
+	"time"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		log.Fatal("Use: ops migrate|seed-demo|bootstrap|mail|cleanup")
+		log.Fatal("Use: ops migrate|bind-environment|prepare-pilot|seed-demo|bootstrap|mail|send-mail|reminders|import-csv|reverse-import|cleanup")
 	}
 	ctx := context.Background()
+	if os.Getenv("DATABASE_URL") == "" {
+		log.Fatal("Set an explicit DATABASE_URL")
+	}
 	db, e := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
 	if e != nil {
 		log.Fatal("Database configuration failed")
 	}
 	defer db.Close()
+	env := os.Getenv("APP_ENV")
+	if env == "" {
+		env = "development"
+	}
+	if env != "development" && env != "test" && env != "staging" && env != "production" {
+		log.Fatal("Invalid APP_ENV")
+	}
+	if os.Args[1] != "migrate" && os.Args[1] != "bind-environment" {
+		var bound string
+		err := db.QueryRow(ctx, "SELECT name FROM deployment_environment WHERE singleton").Scan(&bound)
+		if err == nil && bound != env {
+			log.Fatal("Database is bound to a different environment")
+		}
+	}
 	switch os.Args[1] {
+	case "prepare-pilot":
+		ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+		defer cancel()
+		for db.Ping(ctx) != nil {
+			select {
+			case <-ctx.Done():
+				log.Fatal("Pilot database did not become ready")
+			case <-time.After(time.Second):
+			}
+		}
+		if e = platform.PreparePilot(ctx, db, env, os.Getenv("OPERATOR_EMAIL"), os.Getenv("OPERATOR_PASSWORD"), os.Getenv("RUNTIME_DATABASE_PASSWORD"), os.Getenv("OPERATOR_TEMPORARY_PASSWORD") == "true"); e != nil {
+			log.Fatal("Pilot preparation failed: ", e)
+		}
+		fmt.Println("PILOT_READY: migrations, environment binding, operator and least-privilege runtime login verified")
+	case "pilot-access":
+		target := strings.ToLower(strings.TrimSpace(os.Getenv("PILOT_EMAIL")))
+		access := os.Getenv("PILOT_ACCESS")
+		if !strings.Contains(target, "@") || (access != "grant" && access != "revoke") {
+			log.Fatal("Set PILOT_EMAIL and PILOT_ACCESS=grant or revoke privately")
+		}
+		tx, e := db.Begin(ctx)
+		if e != nil {
+			log.Fatal("Database unavailable")
+		}
+		defer tx.Rollback(ctx)
+		var id string
+		if e = tx.QueryRow(ctx, "UPDATE users SET pilot_access=$2 WHERE email=$1 AND email_verified AND NOT suspended RETURNING id::text", target, access == "grant").Scan(&id); e != nil {
+			log.Fatal("Eligible verified account not found")
+		}
+		if _, e = tx.Exec(ctx, "INSERT INTO audit_logs(action,resource_id,reason)VALUES('pilot.access-changed',$1,$2)", id, "Explicit operator pilot access: "+access); e != nil {
+			log.Fatal("Audit write failed")
+		}
+		if e = tx.Commit(ctx); e != nil {
+			log.Fatal("Pilot access update failed")
+		}
+		fmt.Println("Pilot access updated")
+	case "bind-environment":
+		if e = platform.BindEnvironment(ctx, db, env); e != nil {
+			log.Fatal("Environment binding failed: ", e)
+		}
+		fmt.Println("Database environment bound")
+	case "import-csv":
+		args := flag.NewFlagSet("import-csv", flag.ExitOnError)
+		file := args.String("file", "", "authorized CSV file")
+		apply := args.Bool("apply", false, "apply a reviewed preview")
+		args.Parse(os.Args[2:])
+		input, e := os.Open(*file)
+		if e != nil {
+			log.Fatal("Open a local authorized CSV using --file")
+		}
+		defer input.Close()
+		records, e := (importer.CSV{}).Read(input)
+		if e != nil {
+			log.Fatal(e)
+		}
+		preview, e := importer.Import(ctx, db, records, os.Getenv("IMPORT_SOURCE"), os.Getenv("IMPORT_AUTHORIZATION"), os.Getenv("IMPORT_OPERATOR"), *apply)
+		json.NewEncoder(os.Stdout).Encode(preview)
+		if e != nil {
+			log.Fatal(e)
+		}
+	case "reverse-import":
+		if len(os.Args) != 3 {
+			log.Fatal("Use ops reverse-import BATCH_UUID")
+		}
+		if e = importer.Reverse(ctx, db, os.Args[2], os.Getenv("IMPORT_OPERATOR")); e != nil {
+			log.Fatal(e)
+		}
+		fmt.Println("Draft import safely suspended; audit and provenance retained")
+	case "backup-report":
+		args := flag.NewFlagSet("backup-report", flag.ExitOnError)
+		status := args.String("status", "", "succeeded or failed")
+		digest := args.String("digest", "", "SHA-256 of the backup artifact")
+		args.Parse(os.Args[2:])
+		if (*status != "succeeded" && *status != "failed") || (*status == "succeeded" && len(*digest) != 64) {
+			log.Fatal("Provide an actual backup status and artifact digest")
+		}
+		if _, e = db.Exec(ctx, "INSERT INTO backup_runs(status,artifact_digest)VALUES($1,$2)", *status, *digest); e != nil {
+			log.Fatal("Backup status write failed")
+		}
+		fmt.Println("Backup result recorded")
+	case "send-mail", "reminders":
+		c, e := platform.ConfigFromEnv()
+		if e != nil {
+			log.Fatal(e)
+		}
+		app := platform.New(db, c)
+		if os.Args[1] == "reminders" {
+			e = app.QueueReminders(ctx)
+		} else {
+			if c.MailProvider != "resend" {
+				log.Fatal("send-mail requires a real mail provider")
+			}
+			e = app.DeliverMail(ctx, mailer.Resend{APIKey: c.MailAPIKey, From: c.MailFrom})
+		}
+		if e != nil {
+			log.Fatal("Mail operation failed")
+		}
+		fmt.Println("Mail operation completed; inspect operational health for delivery status")
 	case "migrate":
 		if e = migrations.Apply(ctx, db); e != nil {
 			log.Fatal(e)
 		}
 		fmt.Println("Migrations applied")
 	case "seed-demo":
-		if os.Getenv("APP_ENV") == "production" || os.Getenv("DEMO_MODE") != "true" {
+		if (env != "development" && env != "test") || os.Getenv("DEMO_MODE") != "true" {
 			log.Fatal("Demo fixtures require DEMO_MODE=true in a non-production environment")
 		}
 		tx, e := db.Begin(ctx)
@@ -38,7 +157,7 @@ func main() {
 		}
 		defer tx.Rollback(ctx)
 		org := "d0000000-0000-4000-8000-000000000001"
-		_, e = tx.Exec(ctx, "INSERT INTO organizations(id,name,description,website,publication_status)VALUES($1,'DEMO Community Care Network','Fictional organisation for development testing only.','','published') ON CONFLICT DO NOTHING", org)
+		_, e = tx.Exec(ctx, "INSERT INTO organizations(id,name,description,website,publication_status,is_demo)VALUES($1,'DEMO Community Care Network','Fictional organisation for development testing only.','','published',true) ON CONFLICT DO NOTHING", org)
 		if e != nil {
 			log.Fatal(e)
 		}
@@ -76,28 +195,9 @@ func main() {
 		}
 		fmt.Println("Six explicitly fictional DEMO services seeded; production searches exclude them")
 	case "bootstrap":
-		email := strings.ToLower(strings.TrimSpace(os.Getenv("OPERATOR_EMAIL")))
-		password := os.Getenv("OPERATOR_PASSWORD")
-		if !strings.Contains(email, "@") || len(password) < 16 {
-			log.Fatal("Set OPERATOR_EMAIL and a unique OPERATOR_PASSWORD of at least 16 characters through private environment configuration")
-		}
-		tx, e := db.Begin(ctx)
+		created, e := platform.BootstrapOperator(ctx, db, os.Getenv("OPERATOR_EMAIL"), os.Getenv("OPERATOR_PASSWORD"), os.Getenv("OPERATOR_TEMPORARY_PASSWORD") == "true")
 		if e != nil {
-			log.Fatal(e)
-		}
-		defer tx.Rollback(ctx)
-		var id string
-		var created bool
-		e = tx.QueryRow(ctx, "INSERT INTO users(email,name,password_hash,role,email_verified)VALUES($1,'ReachAid operator',$2,'super_admin',true) ON CONFLICT(email)DO UPDATE SET role='super_admin',email_verified=true RETURNING id::text,(xmax=0)", email, auth.Hash(password)).Scan(&id, &created)
-		if e != nil {
-			log.Fatal(e)
-		}
-		_, e = tx.Exec(ctx, "INSERT INTO audit_logs(actor,action,resource_id,reason)VALUES($1,'operator.bootstrap',$1,'Explicit local operator command; no public setup endpoint')", id)
-		if e != nil {
-			log.Fatal(e)
-		}
-		if e = tx.Commit(ctx); e != nil {
-			log.Fatal(e)
+			log.Fatal("Operator bootstrap failed: ", e)
 		}
 		if created {
 			fmt.Println("Operator created with the provided password.")
@@ -105,7 +205,7 @@ func main() {
 			fmt.Println("Operator provisioned. An existing account's password was not changed.")
 		}
 	case "mail":
-		if os.Getenv("APP_ENV") == "production" {
+		if env == "production" || env == "staging" {
 			log.Fatal("Local capture is disabled in production")
 		}
 		rows, e := db.Query(ctx, "SELECT u.email,m.kind,m.payload::text FROM mail_outbox m JOIN users u ON u.id=m.user_id ORDER BY m.created_at DESC LIMIT 20")
@@ -121,7 +221,7 @@ func main() {
 			fmt.Println(email, kind, payload)
 		}
 	case "cleanup":
-		_, e = db.Exec(ctx, "DELETE FROM sessions WHERE expires_at<now();DELETE FROM verification_tokens WHERE expires_at<now();DELETE FROM rate_limits WHERE expires_at<now();DELETE FROM mail_outbox WHERE created_at<now()-interval '24 hours'")
+		_, e = db.Exec(ctx, "DELETE FROM sessions WHERE expires_at<now();DELETE FROM verification_tokens WHERE expires_at<now();DELETE FROM rate_limits WHERE expires_at<now();DELETE FROM mail_outbox WHERE created_at<now()-interval '7 days' AND status NOT IN('pending','sending')")
 		if e != nil {
 			log.Fatal(e)
 		}

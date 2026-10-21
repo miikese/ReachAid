@@ -10,7 +10,7 @@ import (
 
 func (s *Server) admin(w http.ResponseWriter, r *http.Request, path string) error {
 	roles := []string{"admin", "super_admin"}
-	if strings.HasPrefix(path, "admin/verification-requests") {
+	if strings.HasPrefix(path, "admin/verification-requests") || strings.HasPrefix(path, "admin/claims") || strings.HasPrefix(path, "admin/change-requests") || strings.HasPrefix(path, "admin/transfers") || strings.HasPrefix(path, "admin/appeals") {
 		roles = append(roles, "verification_officer")
 	}
 	if strings.HasPrefix(path, "admin/listing-reports") {
@@ -20,7 +20,28 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request, path string) erro
 	if e != nil {
 		return e
 	}
+	if e = s.privileged(r, u); e != nil {
+		return e
+	}
 	ctx := r.Context()
+	if handled, e := s.safety(w, r, path, u); handled {
+		return e
+	}
+	if handled, e := s.appeals(w, r, path, u); handled {
+		return e
+	}
+	if handled, e := s.team(w, r, path, u); handled {
+		return e
+	}
+	if handled, e := s.claims(w, r, path, u); handled {
+		return e
+	}
+	if handled, e := s.changes(w, r, path, u); handled {
+		return e
+	}
+	if handled, e := s.operations(w, r, path, u); handled {
+		return e
+	}
 	if path == "admin/overview" && r.Method == "GET" {
 		var total, verified, stale, pending, reports int
 		e = s.DB.QueryRow(ctx, "SELECT count(*),count(*)FILTER(WHERE trust_status='verified' AND review_due_at>now()),count(*)FILTER(WHERE review_due_at<now()),count(*)FILTER(WHERE trust_status='under-review') FROM services WHERE is_demo=$1", s.Config.Demo).Scan(&total, &verified, &stale, &pending)
@@ -72,10 +93,7 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request, path string) erro
 		if !UUID(id) {
 			return bad(404, "Review not found.")
 		}
-		var d struct {
-			Decision, Reason     string
-			IndependentlyChecked bool `json:"independently_checked"`
-		}
+		var d reviewDecision
 		if e = readJSON(w, r, &d); e != nil {
 			return e
 		}
@@ -87,13 +105,29 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request, path string) erro
 			return e
 		}
 		defer tx.Rollback(ctx)
-		var org, service, submitter, status string
-		e = tx.QueryRow(ctx, "SELECT organization_id::text,service_id::text,coalesce(submitted_by::text,''),status FROM verification_requests WHERE id=$1 FOR UPDATE", id).Scan(&org, &service, &submitter, &status)
+		var org, service, submitter, status, assigned string
+		if e = tx.QueryRow(ctx, "SELECT organization_id::text FROM verification_requests WHERE id=$1", id).Scan(&org); e != nil {
+			return bad(404, "Review not found.")
+		}
+		var orgStatus string
+		if e = tx.QueryRow(ctx, "SELECT publication_status FROM organizations WHERE id=$1 AND is_demo=$2 FOR UPDATE", org, s.Config.Demo).Scan(&orgStatus); e != nil {
+			return bad(404, "Organization not found.")
+		}
+		if orgStatus == "suspended" && d.Decision == "approved" {
+			return bad(409, "Suspended organizations require a separate safety investigation before publication.")
+		}
+		e = tx.QueryRow(ctx, "SELECT organization_id::text,service_id::text,coalesce(submitted_by::text,''),status,coalesce(assigned_to::text,'') FROM verification_requests WHERE id=$1 AND EXISTS(SELECT 1 FROM services s WHERE s.id=service_id AND s.is_demo=$2) FOR UPDATE", id, s.Config.Demo).Scan(&org, &service, &submitter, &status, &assigned)
 		if e != nil {
 			return bad(404, "Review not found.")
 		}
+		if assigned != "" && assigned != u.ID {
+			return bad(409, "Only the assigned reviewer may decide this request. Ask an administrator to reassign it.")
+		}
 		var member bool
 		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM organization_memberships WHERE organization_id=$1 AND user_id=$2)", org, u.ID).Scan(&member); e != nil {
+			return e
+		}
+		if e = independent(r, tx, u.ID, submitter, org); e != nil {
 			return e
 		}
 		if e = verification.Decision(status, d.Decision, d.Reason, u.ID, submitter, member); e != nil {
@@ -108,18 +142,24 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request, path string) erro
 		}
 		next := "unverified"
 		if d.Decision == "approved" {
+			if e = s.recordConfirmations(r, tx, service, u.ID, d); e != nil {
+				return e
+			}
 			next = "verified"
 			_, e = tx.Exec(ctx, "UPDATE services SET trust_status='verified',publication_status='published',last_verified_at=now(),review_due_at=$2,source_category='Independent review',updated_at=now(),version=version+1 WHERE id=$1", service, verification.Due(time.Now(), s.Config.FreshnessDays))
 			if e == nil {
 				_, e = tx.Exec(ctx, "UPDATE organizations SET publication_status='published',updated_at=now() WHERE id=$1", org)
 			}
 		} else {
-			_, e = tx.Exec(ctx, "UPDATE services SET trust_status='unverified',updated_at=now(),version=version+1 WHERE id=$1", service)
+			_, e = tx.Exec(ctx, "UPDATE services SET trust_status='unverified',publication_status='draft',last_availability_at=NULL,updated_at=now(),version=version+1 WHERE id=$1", service)
 		}
 		if e != nil {
 			return e
 		}
 		if _, e = tx.Exec(ctx, "INSERT INTO audit_logs(actor,action,resource_id,previous_state,new_state,reason)VALUES($1,'verification.decision',$2,$3,$4,$5)", u.ID, service, previous, next, d.Reason); e != nil {
+			return e
+		}
+		if e = s.notify(ctx, tx, submitter, "verification decision"); e != nil {
 			return e
 		}
 		if e = tx.Commit(ctx); e != nil {

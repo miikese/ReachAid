@@ -6,3 +6,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO reachaid_
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs FROM reachaid_app;
 REVOKE ALL ON schema_migrations FROM reachaid_app;
 GRANT SELECT ON schema_migrations TO reachaid_app;
+REVOKE ALL ON deployment_environment FROM reachaid_app;
+GRANT SELECT ON deployment_environment TO reachaid_app;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE INSERT, UPDATE, DELETE ON backup_runs FROM reachaid_app;

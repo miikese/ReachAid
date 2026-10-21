@@ -3,6 +3,143 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const password = "A long unique E2E fixture passphrase";
+test("closed pilot homepage explains access without implying an outage", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/auth/me", (route) =>
+    route.fulfill({ json: { user: null } }),
+  );
+  await page.route("**/api/v1/config", (route) =>
+    route.fulfill({
+      json: {
+        demo_mode: false,
+        release: "production",
+        release_state: "pilot",
+        registration_open: false,
+        mail_delivery: "capture",
+        freshness_days: 90,
+      },
+    }),
+  );
+  const directoryRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/services?"))
+      directoryRequests.push(request.url());
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "A careful start for local care." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Sign in with your pilot account" }),
+  ).toHaveAttribute("href", "/login/?next=/");
+  await expect(
+    page.getByText("No account needed", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "The directory is taking a moment." }),
+  ).toHaveCount(0);
+  expect(directoryRequests).toEqual([]);
+});
+test("operator can keep their initial password or change it and remembers only their email", async ({
+  page,
+}) => {
+  const database = process.env.DATABASE_URL || "";
+  test.skip(
+    process.env.APP_ENV !== "test" ||
+      !new URL(database || "postgres://invalid/none").pathname.includes("test"),
+    "Requires an isolated test database",
+  );
+  const email = "onboarding-" + Date.now() + "@example.test";
+  const temporary = "Temp1234!";
+  const permanent = "A different unique operator test passphrase";
+  execFileSync("go", ["run", "./cmd/ops", "bootstrap"], {
+    cwd: "services/api",
+    env: {
+      ...process.env,
+      OPERATOR_EMAIL: email,
+      OPERATOR_PASSWORD: temporary,
+      OPERATOR_TEMPORARY_PASSWORD: "true",
+    },
+    encoding: "utf8",
+  });
+  await page.goto("/login/");
+  await expect(
+    page.getByLabel("Email address", { exact: true }),
+  ).toHaveAttribute("autocomplete", "username");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute(
+    "autocomplete",
+    "current-password",
+  );
+  await page.getByLabel("Email address", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(temporary);
+  await page.getByLabel("Remember my email on this device").check();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\//);
+  expect((await page.request.get("/api/v1/admin/overview")).status()).toBe(200);
+  await page.goto("/dashboard/security/");
+  await expect(
+    page.getByRole("heading", {
+      name: "Change password (optional)",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Set up an authenticator" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Keep my current password" }).click();
+  await expect(
+    page.getByText("Your current password is unchanged.", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Keep my current password" }),
+  ).toHaveCount(0);
+  const kept = await (await page.request.get("/api/v1/auth/me")).json();
+  expect(kept.user.password_change_required).toBe(false);
+  expect(kept.user.password_change_recommended).toBe(false);
+  expect((await page.request.get("/api/v1/admin/overview")).status()).toBe(200);
+  const change = page.locator("section").filter({
+    has: page.getByRole("heading", {
+      name: "Change password (optional)",
+      exact: true,
+    }),
+  });
+  await change.getByLabel("Current password", { exact: true }).fill(temporary);
+  await change.getByLabel("New password", { exact: true }).fill(permanent);
+  await change
+    .getByRole("button", { name: "Update password and sign out" })
+    .click();
+  await expect(page).toHaveURL(/\/login\/\?password=changed/);
+  await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
+    email,
+  );
+  await expect(
+    page.getByLabel("Remember my email on this device"),
+  ).toBeChecked();
+  await page.getByLabel("Password", { exact: true }).fill(permanent);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\//);
+  expect((await page.request.get("/api/v1/admin/overview")).status()).toBe(200);
+  const stored = await page.evaluate(() => JSON.stringify(localStorage));
+  expect(stored).toContain(email);
+  expect(stored).not.toContain(temporary);
+  expect(stored).not.toContain(permanent);
+  const me = await (await page.request.get("/api/v1/auth/me")).json();
+  await page.request.post("/api/v1/auth/logout", {
+    headers: {
+      Origin: new URL(page.url()).origin,
+      "X-ReachAid-Request": "1",
+      "X-CSRF-Token": me.user.csrf,
+    },
+    data: {},
+  });
+  await page.goto("/login/");
+  await page.getByLabel("Remember my email on this device").uncheck();
+  await page.reload();
+  await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
+    "",
+  );
+});
 test("guest discovery, Trust Passport, HelpPath, correction and mobile navigation", async ({
   page,
 }) => {
@@ -191,6 +328,21 @@ test("operator sees real queues, aggregate counts and protected evidence workflo
   await expect(
     page.getByText("report.resolution", { exact: true }).first(),
   ).toBeVisible();
+  await page.goto("/admin/operations/");
+  await expect(
+    page.getByRole("heading", { name: "Operational health", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Application responding · Database reachable", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Recent API server errors:", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Last scheduled backup:", { exact: false }),
+  ).toBeVisible();
 });
 test("keyboard access, theme persistence, responsive layout and automated accessibility", async ({
   page,
@@ -345,7 +497,7 @@ test("verified representative submits draft and independent operator reviews evi
     .fill(
       "Fictional test evidence independently reviewed; no real facility is represented.",
     );
-  await card.getByRole("checkbox").check();
+  await card.getByRole("checkbox", { name: /I independently checked/ }).check();
   await card
     .getByRole("button", { name: "Record decision", exact: false })
     .click();
@@ -366,6 +518,106 @@ test("verified representative submits draft and independent operator reviews evi
     "/api/v1/services/" + new URL(page.url()).searchParams.get("id"),
   );
   expect(await response.text()).not.toContain("this note is restricted");
+  // A provider proposal must remain private until the separate operator approves it.
+  const serviceId = new URL(page.url()).searchParams.get("id");
+  await page.goto("/provider/");
+  await page.getByRole("button", { name: "Services", exact: true }).click();
+  const serviceCard = page
+    .locator(".record-list article")
+    .filter({
+      has: page.getByRole("heading", { name: serviceName, exact: true }),
+    })
+    .first();
+  await serviceCard
+    .getByRole("button", { name: "Propose a service update" })
+    .click();
+  await serviceCard
+    .getByLabel("Updated service name", { exact: true })
+    .fill(serviceName + " updated");
+  await serviceCard
+    .getByRole("button", { name: "Submit proposed update", exact: true })
+    .click();
+  await expect(
+    page.getByText("Proposed update submitted for independent review.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  expect(
+    (await (await page.request.get("/api/v1/services/" + serviceId)).json())
+      .name,
+  ).toBe(serviceName);
+  await reviewer.goto("/admin/changes/");
+  const changeCard = reviewer.locator(".record-list article").filter({
+    has: reviewer.getByRole("heading", { name: serviceName, exact: true }),
+  });
+  await changeCard
+    .getByRole("combobox", { name: "Decision", exact: true })
+    .selectOption("approved");
+  await changeCard
+    .getByLabel("Documented reason")
+    .fill(
+      "Fictional service update independently checked against the test source.",
+    );
+  await changeCard
+    .getByRole("checkbox", { name: /I independently checked/ })
+    .check();
+  await changeCard
+    .getByRole("button", { name: "Record decision", exact: false })
+    .click();
+  await expect(
+    reviewer.getByText("Review decision saved with an audit record."),
+  ).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get("/api/v1/services/" + serviceId)).json())
+          .name,
+    )
+    .toBe(serviceName + " updated");
+  await page.getByRole("button", { name: "Claims", exact: true }).click();
+  await page
+    .getByLabel("Facility name or public identifier")
+    .fill("DEMO Community Care Network");
+  await page.getByRole("button", { name: "Search organizations" }).click();
+  await page
+    .getByRole("button", { name: "Request ownership", exact: true })
+    .click();
+  await page
+    .getByLabel("HTTPS evidence reference", { exact: true })
+    .fill("https://example.test/fixture-ownership");
+  await page
+    .getByLabel("Private explanation")
+    .fill(
+      "Fictional organization ownership evidence for isolated browser validation.",
+    );
+  await page.getByRole("button", { name: "Submit ownership claim" }).click();
+  await expect(
+    page.getByText("Claim submitted.", { exact: false }),
+  ).toBeVisible();
+  await reviewer.goto("/admin/claims/");
+  const claimCard = reviewer.locator(".record-list article").filter({
+    has: reviewer.getByRole("heading", {
+      name: "DEMO Community Care Network",
+      exact: true,
+    }),
+  });
+  await claimCard
+    .getByRole("combobox", { name: "Decision", exact: true })
+    .selectOption("approved");
+  await claimCard
+    .getByLabel("Documented reason")
+    .fill(
+      "Fictional claimant independently confirmed for the isolated demo organization.",
+    );
+  await claimCard
+    .getByRole("checkbox", { name: /I independently checked/ })
+    .check();
+  await claimCard
+    .getByRole("button", { name: "Record decision", exact: false })
+    .click();
+  await expect(
+    reviewer.getByText("Review decision saved with an audit record."),
+  ).toBeVisible();
   await admin.close();
 });
 
@@ -464,4 +716,66 @@ test("offline public listings require opt-in, show sync time and exclude account
     data: { password, confirmation: "DELETE" },
   });
   expect(response.status()).toBe(200);
+});
+
+test("account security enrolls an authenticator and revokes every session", async ({
+  page,
+}) => {
+  const email = "mfa-" + Date.now() + "@example.test";
+  await page.goto("/register/");
+  await page.getByLabel("Your name", { exact: true }).fill("MFA fixture");
+  await page.getByLabel("Email address", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("checkbox").check();
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Hello, MFA fixture." }),
+  ).toBeVisible();
+  await page.goto("/dashboard/security/");
+  await page
+    .getByRole("heading", { name: "Set up an authenticator" })
+    .waitFor();
+  const setup = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Set up an authenticator" }),
+  });
+  await setup.getByLabel("Current password", { exact: true }).fill(password);
+  await setup
+    .getByRole("button", { name: "Prepare authenticator setup" })
+    .click();
+  const secret = await setup.locator("code").innerText();
+  const { createHmac } = await import("node:crypto");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const c of secret)
+    bits += alphabet.indexOf(c).toString(2).padStart(5, "0");
+  const key = Buffer.from(
+    (bits.match(/.{8}/g) || []).map((x) => parseInt(x, 2)),
+  );
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = mac[19] & 15;
+  const otp = String(
+    (mac.readUInt32BE(offset) & 0x7fffffff) % 1000000,
+  ).padStart(6, "0");
+  await setup.getByLabel("Authenticator code", { exact: true }).fill(otp);
+  await setup.getByRole("button", { name: "Enable authenticator" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Save your recovery codes now" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Second factor confirmed for this session", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  const logout = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Sign out every device" }),
+  });
+  await logout.getByLabel("Current password", { exact: true }).fill(password);
+  await logout.getByRole("button", { name: "Sign out all devices" }).click();
+  await expect(
+    page.getByText("Sign in to continue", { exact: true }),
+  ).toBeVisible();
 });

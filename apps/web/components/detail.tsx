@@ -238,6 +238,33 @@ export default function Detail() {
                 <dt>Next review due</dt>
                 <dd>{date(item.review_due_at)}</dd>
               </dl>
+              {item.fee_information && (
+                <p>Public fee information: {item.fee_information}</p>
+              )}
+              <h3>What has been confirmed?</h3>
+              <dl>
+                {[
+                  "identity",
+                  "contact",
+                  "hours",
+                  "services",
+                  "accessibility",
+                  "availability",
+                  "fees",
+                ].map((field) => {
+                  const c = item.field_confirmations?.[field];
+                  return (
+                    <div key={field}>
+                      <dt>{field[0].toUpperCase() + field.slice(1)}</dt>
+                      <dd>
+                        {c
+                          ? `${c.status === "current" ? "Confirmed" : "Expired"} · review due ${date(c.expires_at)}`
+                          : "Not independently confirmed"}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
               {item.stale && (
                 <Notice>This information is due for reconfirmation.</Notice>
               )}
