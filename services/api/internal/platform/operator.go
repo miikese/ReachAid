@@ -17,7 +17,7 @@ func BootstrapOperator(ctx context.Context, db *pgxpool.Pool, address, password 
 		minimum = 8
 	}
 	if !valid || len(password) < minimum || len(password) > 128 {
-		return false, fmt.Errorf("provide a valid OPERATOR_EMAIL and an OPERATOR_PASSWORD of %d–128 characters; short initial credentials require OPERATOR_TEMPORARY_PASSWORD=true and replacement before use", minimum)
+		return false, fmt.Errorf("provide a valid OPERATOR_EMAIL and an OPERATOR_PASSWORD of %d–128 characters; short initial credentials require OPERATOR_TEMPORARY_PASSWORD=true", minimum)
 	}
 	tx, e := db.Begin(ctx)
 	if e != nil {

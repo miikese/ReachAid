@@ -53,7 +53,7 @@ func TestOperatorBootstrapAndPasswordChange(t *testing.T) {
 		t.Fatal(e)
 	}
 	if hash == temporary || !auth.Verify(temporary, hash) || !pending {
-		t.Fatal("temporary password was not hashed and gated")
+		t.Fatal("initial password was not hashed and marked for recommendation")
 	}
 	s := New(db, Config{Env: "test", Origin: "http://example.test", RateSecret: strings.Repeat("r", 40), FreshnessDays: 90})
 	browser, other := &testBrowser{ip: 41}, &testBrowser{ip: 42}
@@ -92,12 +92,32 @@ func TestOperatorBootstrapAndPasswordChange(t *testing.T) {
 		b.csrf = call(b, "GET", "auth/me", nil, 200)["user"].(map[string]any)["csrf"].(string)
 	}
 	status := call(browser, "GET", "auth/security", nil, 200)
-	if status["password_change_required"] != true || status["is_operator"] != true {
+	if status["password_change_required"] != false || status["password_change_recommended"] != true || status["is_operator"] != true {
 		t.Fatal("missing onboarding state")
 	}
+	call(browser, "GET", "admin/overview", nil, 200)
+	call(browser, "GET", "provider/organizations", nil, 200)
+	// An initial password does not block enrollment; live administration still
+	// requires MFA regardless of whether the account holder changes it.
+	s.Config.Env = "staging"
+	s.Config.ReleaseState = "staging"
 	call(browser, "GET", "admin/overview", nil, 403)
-	call(browser, "GET", "provider/organizations", nil, 403)
-	call(browser, "POST", "auth/mfa/setup", map[string]string{"password": temporary}, 403)
+	call(browser, "POST", "auth/mfa/setup", map[string]string{"password": temporary}, 200)
+	call(browser, "POST", "auth/password/keep", map[string]string{}, 200)
+	if e = db.QueryRow(ctx, "SELECT password_hash,password_change_required FROM users WHERE email=$1", address).Scan(&hash, &pending); e != nil || !auth.Verify(temporary, hash) || pending {
+		t.Fatal("keeping current password modified the credential or failed to dismiss advice", e)
+	}
+	if call(other, "GET", "auth/me", nil, 200)["user"] == nil {
+		t.Fatal("keeping current password revoked another session")
+	}
+	if call(browser, "GET", "auth/security", nil, 200)["password_change_recommended"] != false {
+		t.Fatal("password recommendation was not dismissed")
+	}
+	call(browser, "GET", "admin/overview", nil, 403)
+	if _, e = db.Exec(ctx, "DELETE FROM user_mfa WHERE user_id=(SELECT id FROM users WHERE email=$1)", address); e != nil {
+		t.Fatal(e)
+	}
+	s.Config.Env = "test"
 	resetToken := auth.Token()
 	if _, e = db.Exec(ctx, "INSERT INTO verification_tokens(id,user_id,purpose,expires_at) SELECT $1,id,'reset',now()+interval '1 hour' FROM users WHERE email=$2", digest(resetToken), address); e != nil {
 		t.Fatal(e)
@@ -142,7 +162,7 @@ func TestOperatorBootstrapAndPasswordChange(t *testing.T) {
 	call(browser, "POST", "auth/login", map[string]string{"email": address, "password": permanent}, 200)
 	browser.csrf = call(browser, "GET", "auth/me", nil, 200)["user"].(map[string]any)["csrf"].(string)
 	call(browser, "GET", "admin/overview", nil, 200)
-	// Hosted operators still need MFA after replacing their temporary password.
+	// Hosted operators still need MFA after an optional password change.
 	s.Config.Env = "staging"
 	s.Config.ReleaseState = "staging"
 	call(browser, "GET", "admin/overview", nil, 403)

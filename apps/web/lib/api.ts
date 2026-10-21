@@ -6,6 +6,7 @@ export type User = {
   email_verified: boolean;
   pilot_access: boolean;
   password_change_required: boolean;
+  password_change_recommended: boolean;
   csrf: string;
 };
 export type Category = {

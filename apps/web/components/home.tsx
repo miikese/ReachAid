@@ -103,7 +103,6 @@ export default function Home() {
   const admitted =
     !!user &&
     user.email_verified &&
-    !user.password_change_required &&
     (user.pilot_access ||
       ["super_admin", "admin", "verification_officer", "moderator"].includes(
         user.role,
@@ -302,9 +301,7 @@ export default function Home() {
             Directory access is currently limited to accounts approved by the
             operator. Public access will open after onboarding and launch
             checks.{" "}
-            {user?.password_change_required ? (
-              <Link href="/dashboard/security/">Finish your account setup</Link>
-            ) : !user ? (
+            {!user ? (
               <Link href="/login/?next=/">Sign in with your pilot account</Link>
             ) : (
               "Ask the operator to review your pilot access."

@@ -130,14 +130,9 @@ export function AuthForm({ page }: { page: string }) {
                 const security = await api<{
                   mfa_required: boolean;
                   mfa_enabled: boolean;
-                  password_change_required: boolean;
                   is_operator: boolean;
                 }>("auth/security");
-                if (
-                  security.password_change_required ||
-                  security.mfa_required ||
-                  security.mfa_enabled
-                ) {
+                if (security.mfa_required || security.mfa_enabled) {
                   router.push("/dashboard/security/");
                   return;
                 }

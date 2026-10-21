@@ -24,9 +24,6 @@ func privilegedRole(role string) bool {
 	return role == "super_admin" || role == "admin" || role == "verification_officer" || role == "moderator"
 }
 func (s *Server) privileged(r *http.Request, u User) error {
-	if u.PasswordChangeRequired {
-		return bad(403, "Replace your temporary password in account security before accessing operations.")
-	}
 	var enabled bool
 	if e := s.DB.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM user_mfa WHERE user_id=$1 AND enabled)", u.ID).Scan(&enabled); e != nil {
 		return e
@@ -43,7 +40,7 @@ func (s *Server) privileged(r *http.Request, u User) error {
 	return nil
 }
 func (s *Server) accountSecurity(w http.ResponseWriter, r *http.Request, path string) (bool, error) {
-	if path != "auth/security" && path != "auth/password/change" && path != "auth/reauthenticate" && path != "auth/logout-all" && path != "auth/email/resend" && !strings.HasPrefix(path, "auth/mfa/") {
+	if path != "auth/security" && path != "auth/password/change" && path != "auth/password/keep" && path != "auth/reauthenticate" && path != "auth/logout-all" && path != "auth/email/resend" && !strings.HasPrefix(path, "auth/mfa/") {
 		return false, nil
 	}
 	u, e := s.authorize(r)
@@ -61,7 +58,7 @@ func (s *Server) accountSecurity(w http.ResponseWriter, r *http.Request, path st
 		if e = s.DB.QueryRow(ctx, "SELECT coalesce((SELECT status FROM mail_outbox WHERE user_id=$1 AND kind='email' ORDER BY created_at DESC LIMIT 1),'none')", u.ID).Scan(&mailStatus); e != nil {
 			return true, e
 		}
-		respond(w, 200, map[string]any{"last_email_status": mailStatus, "mfa_enabled": enabled, "mfa_authenticated": u.MFA, "mfa_required": s.Config.Live() && privilegedRole(u.Role), "active_sessions": sessions, "reauthentication_due": time.Since(u.Reauth) > 15*time.Minute, "password_change_required": u.PasswordChangeRequired, "is_operator": privilegedRole(u.Role)})
+		respond(w, 200, map[string]any{"last_email_status": mailStatus, "mfa_enabled": enabled, "mfa_authenticated": u.MFA, "mfa_required": s.Config.Live() && privilegedRole(u.Role), "active_sessions": sessions, "reauthentication_due": time.Since(u.Reauth) > 15*time.Minute, "password_change_required": false, "password_change_recommended": u.PasswordChangeRecommended, "is_operator": privilegedRole(u.Role)})
 		return true, nil
 	}
 	if r.Method != "POST" {
@@ -69,6 +66,31 @@ func (s *Server) accountSecurity(w http.ResponseWriter, r *http.Request, path st
 	}
 	if e = s.limit(r, "security-"+u.ID, 10, 15*time.Minute); e != nil {
 		return true, e
+	}
+	if path == "auth/password/keep" {
+		var d struct{}
+		if e = readJSON(w, r, &d); e != nil {
+			return true, e
+		}
+		tx, e := s.DB.Begin(ctx)
+		if e != nil {
+			return true, e
+		}
+		defer tx.Rollback(ctx)
+		result, e := tx.Exec(ctx, "UPDATE users SET password_change_required=false WHERE id=$1 AND password_change_required", u.ID)
+		if e != nil {
+			return true, e
+		}
+		if result.RowsAffected() > 0 {
+			if _, e = tx.Exec(ctx, "INSERT INTO audit_logs(actor,action,resource_id,reason)VALUES($1,'account.password-kept',$1,'Account holder dismissed optional initial password recommendation; credential unchanged')", u.ID); e != nil {
+				return true, e
+			}
+		}
+		if e = tx.Commit(ctx); e != nil {
+			return true, e
+		}
+		s.message(w, "Your current password is unchanged. You can change it whenever you choose.")
+		return true, nil
 	}
 	if path == "auth/password/change" {
 		return true, s.changePassword(w, r, u)

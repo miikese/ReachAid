@@ -13,7 +13,7 @@ type Status = {
   mfa_required: boolean;
   active_sessions: number;
   reauthentication_due: boolean;
-  password_change_required: boolean;
+  password_change_recommended: boolean;
   is_operator: boolean;
 };
 export default function Security() {
@@ -116,19 +116,25 @@ export default function Security() {
           15 minutes before accessing operations.
         </Notice>
       )}
-      {status?.password_change_required && (
-        <Notice>
-          Replace your temporary password before opening your admin dashboard.
-          Choose a unique passphrase of at least 16 characters.
-        </Notice>
+      {status?.password_change_recommended && (
+        <div>
+          <Notice>
+            Changing your initial password is recommended and optional. You can
+            keep your current password and continue setting up your account.
+          </Notice>
+          <form onSubmit={(e) => submit(e, "auth/password/keep")}>
+            <button className="button secondary" disabled={busy}>
+              Keep my current password
+            </button>
+          </form>
+        </div>
       )}
       <section className="form-card">
-        <h2>
-          {status?.password_change_required
-            ? "Replace temporary password"
-            : "Change password"}
-        </h2>
-        <p>All devices will be signed out after your password changes.</p>
+        <h2>Change password (optional)</h2>
+        <p>
+          You can keep your current password. If you choose to change it, all
+          devices will be signed out.
+        </p>
         <form onSubmit={(e) => submit(e, "auth/password/change")}>
           <label className="field">
             Current password
@@ -176,7 +182,7 @@ export default function Security() {
           Resend email confirmation
         </button>
       )}
-      {status && !status.mfa_enabled && !status.password_change_required && (
+      {status && !status.mfa_enabled && (
         <section className="form-card">
           <h2>Set up an authenticator</h2>
           <p>

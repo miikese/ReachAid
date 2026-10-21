@@ -41,7 +41,7 @@ test("closed pilot homepage explains access without implying an outage", async (
   ).toHaveCount(0);
   expect(directoryRequests).toEqual([]);
 });
-test("temporary operator changes password and remembers only their email", async ({
+test("operator can keep their initial password or change it and remembers only their email", async ({
   page,
 }) => {
   const database = process.env.DATABASE_URL || "";
@@ -75,17 +75,32 @@ test("temporary operator changes password and remembers only their email", async
   await page.getByLabel("Password", { exact: true }).fill(temporary);
   await page.getByLabel("Remember my email on this device").check();
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/dashboard\/security\//);
+  await expect(page).toHaveURL(/\/admin\//);
+  expect((await page.request.get("/api/v1/admin/overview")).status()).toBe(200);
+  await page.goto("/dashboard/security/");
   await expect(
     page.getByRole("heading", {
-      name: "Replace temporary password",
+      name: "Change password (optional)",
       exact: true,
     }),
   ).toBeVisible();
-  expect((await page.request.get("/api/v1/admin/overview")).status()).toBe(403);
+  await expect(
+    page.getByRole("heading", { name: "Set up an authenticator" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Keep my current password" }).click();
+  await expect(
+    page.getByText("Your current password is unchanged.", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Keep my current password" }),
+  ).toHaveCount(0);
+  const kept = await (await page.request.get("/api/v1/auth/me")).json();
+  expect(kept.user.password_change_required).toBe(false);
+  expect(kept.user.password_change_recommended).toBe(false);
+  expect((await page.request.get("/api/v1/admin/overview")).status()).toBe(200);
   const change = page.locator("section").filter({
     has: page.getByRole("heading", {
-      name: "Replace temporary password",
+      name: "Change password (optional)",
       exact: true,
     }),
   });

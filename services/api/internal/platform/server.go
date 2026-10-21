@@ -39,18 +39,19 @@ type Server struct {
 	requests, errors int
 }
 type User struct {
-	ID                     string    `json:"id"`
-	Email                  string    `json:"email"`
-	Name                   string    `json:"name"`
-	Role                   string    `json:"role"`
-	Verified               bool      `json:"email_verified"`
-	CSRF                   string    `json:"csrf"`
-	Reauth                 time.Time `json:"-"`
-	MFA                    bool      `json:"mfa_authenticated"`
-	Pilot                  bool      `json:"pilot_access"`
-	PasswordChangeRequired bool      `json:"password_change_required"`
-	SessionCreated         time.Time `json:"-"`
-	SessionExpires         time.Time `json:"-"`
+	ID                        string    `json:"id"`
+	Email                     string    `json:"email"`
+	Name                      string    `json:"name"`
+	Role                      string    `json:"role"`
+	Verified                  bool      `json:"email_verified"`
+	CSRF                      string    `json:"csrf"`
+	Reauth                    time.Time `json:"-"`
+	MFA                       bool      `json:"mfa_authenticated"`
+	Pilot                     bool      `json:"pilot_access"`
+	PasswordChangeRequired    bool      `json:"password_change_required"`
+	PasswordChangeRecommended bool      `json:"password_change_recommended"`
+	SessionCreated            time.Time `json:"-"`
+	SessionExpires            time.Time `json:"-"`
 }
 type apiError struct {
 	Status  int
@@ -140,7 +141,9 @@ func (s *Server) user(r *http.Request) (User, error) {
 	if e != nil {
 		return u, bad(401, "Please sign in to continue.")
 	}
-	e = s.DB.QueryRow(r.Context(), "SELECT u.id::text,u.email,u.name,u.role,u.email_verified,s.csrf,s.reauthenticated_at,s.mfa_authenticated,s.created_at,s.expires_at,u.pilot_access,u.password_change_required FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.expires_at>now() AND NOT u.suspended", digest(c.Value)).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Verified, &u.CSRF, &u.Reauth, &u.MFA, &u.SessionCreated, &u.SessionExpires, &u.Pilot, &u.PasswordChangeRequired)
+	// The existing database flag now records an optional recommendation. Keep
+	// password_change_required=false in the API for older clients.
+	e = s.DB.QueryRow(r.Context(), "SELECT u.id::text,u.email,u.name,u.role,u.email_verified,s.csrf,s.reauthenticated_at,s.mfa_authenticated,s.created_at,s.expires_at,u.pilot_access,u.password_change_required FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.expires_at>now() AND NOT u.suspended", digest(c.Value)).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Verified, &u.CSRF, &u.Reauth, &u.MFA, &u.SessionCreated, &u.SessionExpires, &u.Pilot, &u.PasswordChangeRecommended)
 	if e != nil {
 		return u, bad(401, "Your session has expired. Please sign in again.")
 	}
@@ -164,12 +167,6 @@ func (s *Server) authorize(r *http.Request, roles ...string) (User, error) {
 	}
 	if r.Method != "GET" && r.Method != "HEAD" && r.Header.Get("X-CSRF-Token") != u.CSRF {
 		return u, bad(403, "Refresh the page before submitting this request.")
-	}
-	if u.PasswordChangeRequired {
-		path := strings.TrimPrefix(r.URL.Path, "/api/v1/")
-		if path != "auth/security" && path != "auth/password/change" && path != "auth/logout" && path != "auth/logout-all" && path != "auth/mfa/verify" {
-			return u, bad(403, "Replace your temporary password in account security before continuing.")
-		}
 	}
 	return u, nil
 }
@@ -264,7 +261,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) error {
 		if e != nil {
 			return e
 		}
-		if u.PasswordChangeRequired || !u.Verified || (!u.Pilot && !privilegedRole(u.Role)) {
+		if !u.Verified || (!u.Pilot && !privilegedRole(u.Role)) {
 			return bad(403, "This controlled pilot is limited to accounts approved by the operator.")
 		}
 	}
