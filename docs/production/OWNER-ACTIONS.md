@@ -2,6 +2,8 @@
 
 The owner requested deployment on 21 October. ReachAid is now hosted as a closed pilot at https://reachaid-production.up.railway.app/ using the already provisioned Railway services. The deployment does not supply real email delivery, legal approval or genuine provider verification. No paid upgrade, domain purchase, automatic merge or general public healthcare launch occurred. See [current deployment evidence](DEPLOYMENT-STATUS.md).
 
+Immediate publication action: reconnect Railway and its private GitHub repository access. The first application deployment is healthy, but Railway rejected the final source update. Application revision `9039a99` has passing CI and a tested homepage correction; it is not yet the live revision. No credentials need to be pasted into chat.
+
 Update, 20 October 2026: the owner explicitly chose Railway **Free only** and authorized removing SmartConvert to make room. Its running services were deleted, its original database volume retained for recovery, and separate ReachAid services were provisioned within that project container. No paid upgrade was enabled and marvellous-motors remains unchanged. See [Railway pilot steps](../operations/railway.md). Complete initial password replacement and authenticator enrollment after setup succeeds. Credentials never belong in Git.
 
 1. **Review hosting and operating budget.** The existing Railway Free resources now host the closed pilot. Monitor remaining credit; free-tier availability is not a permanence guarantee. No paid upgrade is approved. A custom domain and sustainable public-operation budget remain optional owner decisions. Use independent staging/production databases; do not migrate the old preview database.

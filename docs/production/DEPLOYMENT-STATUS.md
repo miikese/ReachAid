@@ -15,6 +15,8 @@
 
 The initial deployment ID is `c2f63b4b-a3aa-41e8-91b9-4fa60ef82e57`, built from `ab73fbf64966d6da24790db7917075db18372061`. The runtime image digest reported by Railway is `sha256:31ce9e9e4090c06bd6543dc4513b186dca26eb66d727c3e3e0bac836b88b0b4c`. Follow-up source fixes must be deployed explicitly; a pushed branch or green build alone is not a live update.
 
+The homepage correction at `9039a99c1948b8fd2a8840c976d112daa0b53298` is pushed and passed all three CI jobs, including nine browser workflows: [verified run](https://github.com/miikese/ReachAid/actions/runs/39560561567). Railway rejected the source update with repository-access/authentication errors. The working initial deployment remains online. Reconnect Railway/GitHub access before publishing this final correction; preserve the current database and service audience.
+
 ## Why this host
 
 Reusing the already provisioned Railway application slot and dedicated PostGIS database is the simplest viable option available in this account today. It preserves the tested architecture and stable HTTPS origin, avoids a database migration to another supplier, and needs no paid upgrade. The service is pinned to an exact commit and has a readiness check, bounded restart policy and application sleeping enabled. The old unused volume and unrelated application were untouched.
