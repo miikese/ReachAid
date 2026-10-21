@@ -23,6 +23,9 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request, path string) erro
 	if e = s.privileged(r, u); e != nil {
 		return e
 	}
+	if (path == "admin/users" || path == "admin/audit-logs") && u.Role != "super_admin" {
+		return bad(403, "Platform account oversight and audit logs require a super administrator.")
+	}
 	ctx := r.Context()
 	if handled, e := s.safety(w, r, path, u); handled {
 		return e

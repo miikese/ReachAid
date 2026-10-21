@@ -100,6 +100,10 @@ func TestIntegration(t *testing.T) {
 	}
 	review := d["id"].(string)
 	db.Exec(ctx, "UPDATE users SET role='verification_officer' WHERE id=$1", uid)
+	_, _, w = call("POST", "auth/login", map[string]string{"email": "member@example.test", "password": password}, false)
+	cookie = w.Result().Cookies()[0].Name + "=" + w.Result().Cookies()[0].Value
+	_, me, _ = call("GET", "auth/me", nil, true)
+	csrf = me["user"].(map[string]any)["csrf"].(string)
 	status, _, _ = call("POST", "admin/verification-requests/"+review+"/decision", map[string]any{"decision": "approved", "reason": "Independent source review completed for test.", "independently_checked": true, "confirmed_fields": []string{"services", "fees"}}, true)
 	if status != 409 {
 		t.Fatal("self approval must be denied", status)

@@ -229,7 +229,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		if strings.HasPrefix(r.URL.Path, "/verify-email") || strings.HasPrefix(r.URL.Path, "/reset-password") || strings.HasPrefix(r.URL.Path, "/provider") {
+		if strings.HasPrefix(r.URL.Path, "/verify-email") || strings.HasPrefix(r.URL.Path, "/reset-password") || strings.HasPrefix(r.URL.Path, "/provider") || strings.HasPrefix(r.URL.Path, "/staff-invitation") {
 			w.Header().Set("Referrer-Policy", "no-referrer")
 		}
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)")
@@ -271,11 +271,20 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	if path == "version" && r.Method == "GET" {
-		respond(w, 200, map[string]string{"version": "0.2.0", "release": s.Config.Env})
+		respond(w, 200, map[string]string{"version": "0.3.0", "release": s.Config.Env})
 		return nil
 	}
 	if strings.HasPrefix(path, "auth/") || strings.HasPrefix(path, "users/me") {
+		if handled, e := s.staff(w, r, path); handled {
+			return e
+		}
 		return s.accounts(w, r, path)
+	}
+	if handled, e := s.complaintRoutes(w, r, path); handled {
+		return e
+	}
+	if handled, e := s.staff(w, r, path); handled {
+		return e
 	}
 	if strings.HasPrefix(path, "admin/") {
 		return s.admin(w, r, path)

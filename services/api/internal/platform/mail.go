@@ -84,7 +84,7 @@ func (s *Server) DeliverMail(ctx context.Context, sender mailer.Sender) error {
 		if e != nil {
 			return e
 		}
-		e = tx.QueryRow(ctx, `SELECT m.id::text,u.email,m.kind,m.payload,m.attempts FROM mail_outbox m JOIN users u ON u.id=m.user_id WHERE m.expires_at>now() AND m.attempts<5 AND ((m.status='pending' AND m.next_attempt_at<=now()) OR (m.status='sending' AND m.lease_until<now())) ORDER BY m.created_at FOR UPDATE OF m SKIP LOCKED LIMIT 1`).Scan(&id, &to, &kind, &raw, &attempts)
+		e = tx.QueryRow(ctx, `SELECT m.id::text,coalesce(m.recipient_email,u.email),m.kind,m.payload,m.attempts FROM mail_outbox m LEFT JOIN users u ON u.id=m.user_id WHERE (m.recipient_email IS NOT NULL OR u.id IS NOT NULL) AND m.expires_at>now() AND m.attempts<5 AND ((m.status='pending' AND m.next_attempt_at<=now()) OR (m.status='sending' AND m.lease_until<now())) ORDER BY m.created_at FOR UPDATE OF m SKIP LOCKED LIMIT 1`).Scan(&id, &to, &kind, &raw, &attempts)
 		if e == pgx.ErrNoRows {
 			tx.Rollback(ctx)
 			break

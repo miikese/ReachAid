@@ -45,6 +45,7 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO reachaid_app
 REVOKE ALL ON deployment_environment,schema_migrations,backup_runs FROM reachaid_app;
 GRANT SELECT ON deployment_environment,schema_migrations,backup_runs TO reachaid_app;
 REVOKE UPDATE,DELETE,TRUNCATE ON audit_logs FROM reachaid_app;
+REVOKE UPDATE,DELETE,TRUNCATE ON complaint_history,staff_request_decisions FROM reachaid_app;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 SQL
 export DATABASE_URL="postgres://reachaid_app:ci-only-runtime-role-passphrase@${db}:5432/reachaid_container_test?sslmode=disable"

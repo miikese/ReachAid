@@ -6,6 +6,11 @@ import { Provider, Admin } from "@/components/workspaces";
 import { Information, Join } from "@/components/information";
 import Security from "@/components/security";
 import Organizations from "@/components/organizations";
+import Complaints from "@/components/complaints";
+import StaffWorkspace, {
+  StaffInvitation,
+  Notifications,
+} from "@/components/staff";
 const routes = [
   "about",
   "how-it-works",
@@ -34,6 +39,21 @@ const routes = [
   "dashboard/settings",
   "dashboard/privacy",
   "dashboard/security",
+  "dashboard/complaints",
+  "dashboard/complaints/new",
+  "dashboard/notifications",
+  "staff-invitation",
+  "admin/complaints",
+  "admin/account-requests",
+  "admin/account-requests/new",
+  "super-admin",
+  "super-admin/admins",
+  "super-admin/admins/create",
+  "super-admin/requests",
+  "super-admin/seats",
+  "super-admin/complaints",
+  "super-admin/categories",
+  "super-admin/audit-logs",
   "provider",
   "provider/organization",
   "provider/services",
@@ -94,6 +114,17 @@ export default async function Page({
   )
     return <AuthForm page={page} />;
   if (page === "dashboard/security") return <Security />;
+  if (page === "dashboard/notifications") return <Notifications />;
+  if (page.startsWith("dashboard/complaints"))
+    return <Complaints create={page.endsWith("new")} />;
+  if (page === "admin/complaints") return <Complaints mode="admin" />;
+  if (page === "super-admin/complaints") return <Complaints mode="super" />;
+  if (page === "staff-invitation") return <StaffInvitation />;
+  if (
+    page.startsWith("super-admin") ||
+    page.startsWith("admin/account-requests")
+  )
+    return <StaffWorkspace page={page} />;
   if (page.startsWith("dashboard")) return <Dashboard page={page} />;
   if (page === "provider" || page.startsWith("provider/")) return <Provider />;
   if (page === "admin" || page.startsWith("admin/"))
