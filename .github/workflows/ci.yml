@@ -47,6 +47,7 @@ jobs:
       - run: npm run lint && npm run typecheck && npm test && npm run build
       - run: |
           export OPERATOR_EMAIL="$E2E_OPERATOR_EMAIL" OPERATOR_PASSWORD="$E2E_OPERATOR_PASSWORD"
+          go run ./cmd/ops migrate
           go run ./cmd/ops seed-demo
           go run ./cmd/ops bootstrap
           go build -o ../../.reachaid-api ./cmd/server
