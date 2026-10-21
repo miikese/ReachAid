@@ -467,7 +467,7 @@ test("verified representative submits draft and independent operator reviews evi
     page.getByRole("heading", { name: "Hello, " + name + "." }),
   ).toBeVisible();
   // Operator-only capture is a local test fixture, never an application endpoint.
-  const captured = process.env.CI
+  const captured = process.env.DATABASE_URL
     ? execFileSync("go", ["run", "./cmd/ops", "mail"], {
         cwd: "services/api",
         encoding: "utf8",

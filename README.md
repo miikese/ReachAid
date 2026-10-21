@@ -14,6 +14,8 @@ ReachAid connects people with explainable essential-service information, startin
 - Transactional email adapter with a durable, bounded-retry outbox and operator-only capture for development. Real delivery still needs a verified sender domain and credentials.
 - Organization-scoped drafts, existing-listing ownership claims, staff invitations, recipient-consented reviewed transfers, versioned service changes, verification assignment/appeals, field-level freshness, restricted evidence, moderation and real operational counts.
 - Encrypted TOTP setup, one-time recovery codes, session rotation/all-device logout, privileged live MFA and password reauthentication.
+- Reviewed platform staff invitations, fixed roles/scopes, three physical super-admin seat slots including pending reservations, and independent appointment approvals.
+- Private complaints with citizen tracking, assigned scoped casework, audited oversight, internal-note isolation, versioned transitions/history and generic account notifications.
 - Authorized CSV import with dry-run, provenance, idempotency and safe draft reversal; no registry scraping or automatic verification.
 - Installable PWA shell and explicit opt-in caching of at most 30 public service details. No private account or search-history caching.
 
@@ -38,7 +40,7 @@ On the original restricted Ubuntu workspace, PostgreSQL/PostGIS have been extrac
 
 ## Operator access
 
-There is no default administrator password or setup URL. Run `go run ./cmd/ops bootstrap` with private `OPERATOR_EMAIL` and a unique `OPERATOR_PASSWORD` of at least 16 characters. This explicitly provisions a verified super administrator and audits the action. It does not change an existing account's password. The local convenience bootstrap saves credentials only for a newly created account to ignored `.runtime/operator.json` with mode 0600. An existing account retains its password; no replacement credential file is written. Never commit this file.
+There is no default administrator password or setup URL. Run `go run ./cmd/ops bootstrap` with private `OPERATOR_EMAIL` and a unique `OPERATOR_PASSWORD` of at least 16 characters. This provisions the first verified owner and audits the action. Repeating it preserves that existing account; it cannot create another owner or elevate an ordinary account. Additional operators use the reviewed staff/seat workflow. The local convenience bootstrap saves credentials only for a newly created account to ignored `.runtime/operator.json` with mode 0600. An existing account retains its password; no replacement credential file is written. Never commit this file.
 
 `go run ./cmd/ops mail` displays development capture only to an authorized terminal operator. `ops cleanup` removes expired ephemeral records; `ops reminders` queues deduplicated reverification messages. The server processes configured real email with bounded retries. Configure hourly cleanup, daily reminders and encrypted backups before pilot use.
 
@@ -62,6 +64,8 @@ npm run test:e2e
 Playwright uses installed Chrome by default; set `CHROME_BIN` when needed. Start the full-stack server first. Operator E2E tests use `.runtime/operator.json` locally, or explicit E2E environment variables in CI. `python3 scripts/local.py test` runs the local isolated database suite; `python3 scripts/backup-check.py` verifies backup restoration. See [test plan](docs/testing/test-plan.md).
 
 ## Status and limits
+
+The staff/complaint increment is on `feat/super-admin-complaints-production` in [PR #3](https://github.com/miikese/ReachAid/pull/3), targeting the existing production-readiness branch. Local checks and all eleven browser workflows passed. It has not been migrated or deployed to the hosted pilot. Complaint attachments and provider disclosure are unavailable. Railway source updates to the independently tested optional-password fix are still rejected by its repository authorization; the live site remains on an older revision. See [continuation](docs/CONTINUE.md) for exact source, validation and deployment evidence.
 
 The directory and production-readiness increment have working database/API/UI paths and a hosted closed pilot. Real sender credentials and inbox verification, offsite recovery, independent security/privacy review, richer organization maintenance and genuine local provider onboarding remain release gates. Referrals, payments, AI recommendations and live emergency response are disabled or absent. No real listings have been onboarded. No legal compliance, formal HSDS conformance or WCAG certification is claimed.
 
