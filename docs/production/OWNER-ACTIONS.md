@@ -1,5 +1,7 @@
 # Owner actions — launch remains closed
 
+**22 October recovery:** reconnect the existing Railway app to inspect source and deploy. Configure the existing production token and project/environment/application IDs in GitHub's `production` environment using the [deployment runbook](../operations/railway.md). Tool installation happens only on GitHub runners. Preserve the owner account/password and database. Exact hosted revision and credentialed owner access remain unverified until live checks succeed; see [login recovery](LOGIN-SECURITY-RECOVERY.md).
+
 The owner requested deployment on 21 October. ReachAid is now hosted as a closed pilot at https://reachaid-production.up.railway.app/ using the already provisioned Railway services. The deployment does not supply real email delivery, legal approval or genuine provider verification. No paid upgrade, domain purchase, automatic merge or general public healthcare launch occurred. See [current deployment evidence](DEPLOYMENT-STATUS.md).
 
 The owner reported reconnecting Railway on 21 October and requested optional password changes. Publish the resulting tested revision to the existing service, then verify the actual revision and account-security screen. No credentials need to be pasted into chat. The already provisioned account's password must be preserved.

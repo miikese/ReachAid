@@ -1,0 +1,116 @@
+name: Deploy production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full commit SHA already merged into main (empty uses current main)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reachaid-production
+  cancel-in-progress: false
+
+jobs:
+  revision:
+    if: github.ref == 'refs/heads/main' && github.repository == 'miikese/ReachAid'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select an immutable revision from main
+        id: resolve
+        env:
+          REQUESTED_REVISION: ${{ inputs.revision }}
+          EVENT_REVISION: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision="${REQUESTED_REVISION:-$EVENT_REVISION}"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo 'A full commit SHA is required.'; exit 1; }
+          git cat-file -e "${revision}^{commit}"
+          git merge-base --is-ancestor "$revision" origin/main || { echo 'Revision must already be merged into main.'; exit 1; }
+          echo "sha=$revision" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: revision
+    uses: ./.github/workflows/ci.yml
+    with:
+      revision: ${{ needs.revision.outputs.sha }}
+
+  deploy:
+    needs: [revision, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: production
+      url: https://reachaid-production.up.railway.app
+    env:
+      RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+      RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
+      RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+      SOURCE_REVISION: ${{ needs.revision.outputs.sha }}
+      PRODUCTION_URL: https://reachaid-production.up.railway.app
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.revision.outputs.sha }}
+          persist-credentials: false
+      - name: Require the existing deployment target and scoped token
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in RAILWAY_PROJECT_ID RAILWAY_ENVIRONMENT_ID RAILWAY_SERVICE_ID; do
+            [[ "${!name}" =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::Configure $name for the existing Railway service in GitHub's production environment."; exit 1; }
+          done
+          [[ -n "$RAILWAY_TOKEN" ]] || { echo '::error::Add the existing Railway production project token as the production environment secret RAILWAY_TOKEN.'; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned official CLI on the GitHub runner
+        run: npm install --prefix "$RUNNER_TEMP/railway-cli" --no-audit --no-fund @railway/cli@5.71.0
+      - name: Confirm existing project, production environment and application service
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/railway-cli/node_modules/.bin/railway" status --project "$RAILWAY_PROJECT_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --json > "$RUNNER_TEMP/railway-target.json"
+          python3 scripts/verify-railway-target.py "$RUNNER_TEMP/railway-target.json"
+      - name: Stamp both application builds with the tested revision
+        run: node scripts/write-release.mjs
+      - name: Deploy to the existing application service
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: >-
+          "$RUNNER_TEMP/railway-cli/node_modules/.bin/railway" up
+          --project "$RAILWAY_PROJECT_ID"
+          --environment "$RAILWAY_ENVIRONMENT_ID"
+          --service "$RAILWAY_SERVICE_ID"
+          --ci --message "ReachAid $SOURCE_REVISION (GitHub run $GITHUB_RUN_ID)"
+      - name: Verify live readiness, authorization and matching frontend/backend revision
+        run: python3 scripts/verify-deployment.py --url "$PRODUCTION_URL" --sha "$SOURCE_REVISION" --timeout 900
+      - name: Report verified outcome
+        if: always()
+        env:
+          DEPLOY_RESULT: ${{ job.status }}
+        shell: bash
+        run: |
+          printf 'Production deployment: **%s**\n\nRevision: `%s`\n\nHost: %s\n' "$DEPLOY_RESULT" "$SOURCE_REVISION" "$PRODUCTION_URL" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$DEPLOY_RESULT" != success ]]; then
+            echo 'Live deployment was not verified. Review the failed step; an upload or green build alone does not prove release completion.' >> "$GITHUB_STEP_SUMMARY"
+          fi

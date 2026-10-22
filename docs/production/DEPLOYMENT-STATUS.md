@@ -1,4 +1,12 @@
-# Deployment status — 21 October 2026
+# Deployment status — 22 October 2026
+
+## Latest measured status
+
+The existing host returned 200 for liveness, readiness, version, anonymous session and configuration checks on 22 October. Anonymous `/api/v1/auth/security` returned the expected 401. The old version endpoint has no Git SHA: **the current deployed revision and authenticated owner access remain unverified**. Railway's connection requires reauthentication, preventing source-pin/log inspection. The initial release ID below is historical evidence, not a current-version claim.
+
+PR #4 was open and unmerged on inspection; its original head passed [CI](https://github.com/miikese/ReachAid/actions/runs/39795445174). This work extends it with regression tests and [GitHub-hosted deployment](../operations/railway.md), including matching frontend/backend release identity and live verification. A push or green CI does not establish deployment. No production account/password/database, billing or infrastructure changes were made.
+
+## Historical deployment inventory (21 October)
 
 | Area | Actual status |
 | --- | --- |

@@ -1,8 +1,12 @@
 name: ReachAid checks
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      revision:
+        description: Immutable revision selected by the production workflow
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -15,7 +19,7 @@ jobs:
           POSTGRES_USER: reachaid
           POSTGRES_PASSWORD: ci-isolated-database-password
           POSTGRES_DB: reachaid_test
-        ports: ['5432:5432']
+        ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -h 127.0.0.1 -U reachaid -d reachaid_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
@@ -23,25 +27,29 @@ jobs:
       DATABASE_URL: postgres://reachaid:ci-isolated-database-password@127.0.0.1:5432/reachaid_test?sslmode=disable
       TEST_DATABASE_URL: postgres://reachaid:ci-isolated-database-password@127.0.0.1:5432/reachaid_test?sslmode=disable
       APP_ENV: test
-      DEMO_MODE: 'true'
+      DEMO_MODE: "true"
       PUBLIC_ORIGIN: http://127.0.0.1:3200
       RATE_LIMIT_SECRET: ci-only-isolated-rate-limiting-secret-32
       WEB_DIR: ../../apps/web/out
       E2E_OPERATOR_EMAIL: operator@example.test
       E2E_OPERATOR_PASSWORD: isolated-ci-operator-fixture-passphrase
       CHROME_BIN: /usr/bin/google-chrome
-      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: services/api/go.mod
           cache-dependency-path: services/api/go.sum
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: python3 -m unittest discover -s scripts/tests
       - run: go test -race ./... && go vet ./...
         working-directory: services/api
       - run: npm run lint && npm run typecheck && npm test && npm run build
@@ -63,11 +71,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
       - run: bash scripts/container-check.sh
   security:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: services/api/go.mod

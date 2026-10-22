@@ -63,6 +63,8 @@ Playwright uses installed Chrome by default; set `CHROME_BIN` when needed. Start
 
 ## Status and limits
 
+Production releases use the [GitHub-hosted Railway workflow](docs/operations/railway.md): reviewed `main` revisions run the complete checks before deployment to the existing service, then verify matching live frontend/backend commit identities. No local Railway CLI, global npm installation, sudo or Docker is needed for deployment. Configure the production environment's scoped token and existing target IDs before enabling releases. See [login recovery](docs/production/LOGIN-SECURITY-RECOVERY.md) for the current verification/access boundary.
+
 The directory and production-readiness increment have working database/API/UI paths and a hosted closed pilot. Real sender credentials and inbox verification, offsite recovery, independent security/privacy review, richer organization maintenance and genuine local provider onboarding remain release gates. Referrals, payments, AI recommendations and live emergency response are disabled or absent. No real listings have been onboarded. No legal compliance, formal HSDS conformance or WCAG certification is claimed.
 
 The working source is maintained in the private `miikese/ReachAid` repository. Railway now serves the closed pilot using a dedicated persistent PostGIS database and managed HTTPS. Its free credit is finite; see [deployment status](docs/production/DEPLOYMENT-STATUS.md) for evidence and limits. The optional development tunnel requires separately configured local tooling and is not used for this hosted deployment. See [roadmap](docs/product/roadmap.md), [deployment](docs/operations/deployment.md), and [continuation](docs/CONTINUE.md) for the current state.

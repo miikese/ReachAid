@@ -64,6 +64,15 @@ export type Config = {
   freshness_days: number;
 };
 let csrf = "";
+export class APIError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = "APIError";
+  }
+}
 export function setCSRF(value: string) {
   csrf = value;
 }
@@ -72,26 +81,51 @@ export async function api<T = Record<string, unknown>>(
   method = "GET",
   data?: unknown,
 ): Promise<T> {
-  const response = await fetch("/api/v1/" + path, {
-    method,
-    credentials: "same-origin",
-    headers: {
-      ...(method !== "GET"
-        ? {
-            "Content-Type": "application/json",
-            "X-ReachAid-Request": "1",
-            "X-CSRF-Token": csrf,
-          }
-        : {}),
-    },
-    ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
-    signal: AbortSignal.timeout(15000),
-  });
-  const body = await response.json().catch(() => ({
-    detail: "The service could not respond. Please try again.",
-  }));
-  if (!response.ok)
-    throw new Error(body.detail || "The request could not be completed.");
+  let response: Response;
+  try {
+    response = await fetch("/api/v1/" + path, {
+      method,
+      credentials: "same-origin",
+      headers: {
+        ...(method !== "GET"
+          ? {
+              "Content-Type": "application/json",
+              "X-ReachAid-Request": "1",
+              "X-CSRF-Token": csrf,
+            }
+          : {}),
+      },
+      ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    const timedOut =
+      error instanceof Error &&
+      ["TimeoutError", "AbortError"].includes(error.name);
+    throw new APIError(
+      timedOut
+        ? "ReachAid took too long to respond. Please retry in a moment."
+        : "Could not connect to ReachAid. Check your connection and retry.",
+      0,
+    );
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = typeof body?.detail === "string" ? body.detail : "";
+    throw new APIError(
+      response.status === 401
+        ? detail || "Please sign in again to continue."
+        : response.status >= 500
+          ? "ReachAid is temporarily unavailable. Please retry in a moment."
+          : detail || "The request could not be completed. Please retry.",
+      response.status,
+    );
+  }
+  if (body === null)
+    throw new APIError(
+      "ReachAid returned an unexpected response. Please reload and retry.",
+      response.status,
+    );
   return body as T;
 }
 export const trustLabels: Record<string, string> = {
