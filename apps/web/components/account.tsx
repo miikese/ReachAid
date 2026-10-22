@@ -10,7 +10,7 @@ import {
   LogOut,
   ShieldCheck,
 } from "lucide-react";
-import { api, type Service } from "@/lib/api";
+import { api, APIError, type Service } from "@/lib/api";
 import { useApp } from "./shell";
 import { Notice, ServiceCard, Empty } from "./services";
 export function AuthForm({ page }: { page: string }) {
@@ -21,6 +21,7 @@ export function AuthForm({ page }: { page: string }) {
     [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [rememberEmail, setRememberEmail] = useState(false);
+  const [retryAccount, setRetryAccount] = useState(false);
   const register = page === "register",
     forgot = page === "forgot-password",
     reset = page === "reset-password",
@@ -33,7 +34,7 @@ export function AuthForm({ page }: { page: string }) {
         setMessage("Password updated. Sign in with your new password.");
       try {
         const saved = localStorage.getItem("reachaid-remembered-email") || "";
-        setEmail(saved);
+        setEmail((current) => current || saved);
         setRememberEmail(Boolean(saved));
       } catch {
         // Browser storage may be disabled; signing in still works.
@@ -80,11 +81,32 @@ export function AuthForm({ page }: { page: string }) {
         </h2>
         {message && <Notice>{message}</Notice>}
         {error && <Notice error>{error}</Notice>}
+        {retryAccount && (
+          <button
+            className="button secondary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                await refresh();
+                router.replace("/dashboard/");
+              } catch (error) {
+                setError((error as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Retry opening your account
+          </button>
+        )}
         <form
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
             setError("");
+            setRetryAccount(false);
             try {
               const fd = new FormData(e.currentTarget);
               let path = "auth/login";
@@ -126,21 +148,49 @@ export function AuthForm({ page }: { page: string }) {
                 }
               }
               if (!forgot && !reset && !verify) {
-                await refresh();
-                const security = await api<{
+                try {
+                  await refresh();
+                } catch (error) {
+                  setRetryAccount(true);
+                  setMessage(
+                    "Sign-in succeeded, but account details could not be loaded. Retry opening your account when the connection recovers.",
+                  );
+                  throw error;
+                }
+                // A security-status outage must not strand a successfully
+                // signed-in user on the login form. The backend still enforces
+                // MFA and recent reauthentication for privileged operations.
+                let security: {
                   mfa_required: boolean;
                   mfa_enabled: boolean;
+                  mfa_authenticated: boolean;
+                  reauthentication_due: boolean;
                   is_operator: boolean;
-                }>("auth/security");
-                if (security.mfa_required || security.mfa_enabled) {
-                  router.push("/dashboard/security/");
+                };
+                try {
+                  security = await api<typeof security>("auth/security");
+                } catch (error) {
+                  if (error instanceof APIError && error.status === 401)
+                    throw error;
+                  router.replace("/dashboard/");
+                  return;
+                }
+                if (
+                  ((security.mfa_required || security.mfa_enabled) &&
+                    !security.mfa_authenticated) ||
+                  (security.mfa_required && security.reauthentication_due)
+                ) {
+                  router.replace("/dashboard/security/");
                   return;
                 }
                 const next =
                   new URLSearchParams(location.search).get("next") ||
                   (security.is_operator ? "/admin/" : "/dashboard/");
-                router.push(
-                  next.startsWith("/") && !next.startsWith("//")
+                router.replace(
+                  next.startsWith("/") &&
+                    !next.startsWith("//") &&
+                    !/[\\\\\r\n]/.test(next) &&
+                    !/^\/(login|register)(\/|\?|#|$)/.test(next)
                     ? next
                     : "/dashboard/",
                 );

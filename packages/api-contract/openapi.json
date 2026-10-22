@@ -114,11 +114,21 @@
                     },
                     "release": {
                       "type": "string"
+                    },
+                    "git_sha": {
+                      "type": "string",
+                      "description": "Full build-time Git SHA, or unknown for unstamped development builds"
+                    },
+                    "release_id": {
+                      "type": "string",
+                      "description": "Public immutable release identifier"
                     }
                   },
                   "required": [
                     "version",
-                    "release"
+                    "release",
+                    "git_sha",
+                    "release_id"
                   ]
                 }
               }

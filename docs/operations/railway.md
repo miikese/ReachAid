@@ -1,23 +1,40 @@
-# Railway free pilot
+# Deploy the existing Railway pilot from GitHub
 
-**21 October status:** the existing web slot is deployed and healthy at https://reachaid-production.up.railway.app/. The service uses the repository Dockerfile pinned to an exact commit, production configuration and closed pilot access. Its persistent PostGIS database and restricted runtime credential were reused. No new service, volume, paid upgrade or domain was needed. Actual evidence and remaining gates are in [deployment status](../production/DEPLOYMENT-STATUS.md).
+ReachAid uses the **existing** Railway `reachaid` application service and persistent PostgreSQL/PostGIS database at https://reachaid-production.up.railway.app. Preserve that project, database, domain, runtime credentials and closed-pilot configuration. Never create replacement infrastructure or run bootstrap to repair login. No paid resources or upgrades are authorized.
 
-The owner authorized **Railway Free only**, then explicitly requested removal of SmartConvert and replacement with ReachAid after new-project provisioning hit the Free plan limit. SmartConvert's three running services were removed; its original PostgreSQL 18 volume was detached and retained for recovery. It is not an independent verified backup. The existing project container retains its old dashboard label; the application services are ReachAid. No subscription, paid upgrade or overage was enabled, and marvellous-motors was left unchanged.
+Deployment runs on GitHub-hosted runners. The workstation needs no Railway CLI, global npm packages, sudo or Docker.
 
-A separate PostgreSQL 16/PostGIS service and new 500 MB persistent volume now serve the ReachAid pilot. The target HTTPS origin is `https://reachaid-production.up.railway.app`; actual health and deployment evidence must be checked before reporting it live. The application and setup job use different database credentials.
+## One-time configuration
 
-Railway's [Free plan](https://railway.com/pricing) includes $1 of monthly usage credit, up to 512 MB RAM and one vCPU per service, and 0.5 GB volume storage. This is a capped pilot option; it does not promise continuous free hosting of both Go and PostgreSQL/PostGIS. Stop at any upgrade/payment requirement. Do not delete another project's data to make room. Do not enable PR preview environments that consume more resources.
+In the existing repository's **Settings → Environments → production**, configure:
 
-## Deployment once free capacity is available
+| Type | Name | Value |
+| --- | --- | --- |
+| Secret | `RAILWAY_TOKEN` | Railway project token scoped to the existing production environment |
+| Variable | `RAILWAY_PROJECT_ID` | Existing project UUID (the dashboard label may still be SmartConvert) |
+| Variable | `RAILWAY_ENVIRONMENT_ID` | Existing `production` environment UUID |
+| Variable | `RAILWAY_SERVICE_ID` | Existing `reachaid` application UUID, never the database service |
 
-1. Use a new private ReachAid project and a controlled pilot environment. Keep the Go API and exported Next.js frontend in the existing Docker image under one HTTPS origin. The repository's tested Dockerfile builds the application; no Node server runs in production. Pin the reviewed commit from PR #2; leave automatic production publishing disabled.
-2. Create a dedicated PostgreSQL 16/PostGIS service on Railway's private network with a persistent volume within the Free plan limit. Generate a new migration owner password and a separate runtime password privately. Never reuse the local demo database or share another application's database credentials. Keep PostgreSQL off the public internet.
-3. Run `/app/ops prepare-pilot` in a one-off operator service with `APP_ENV=production`, the owner `DATABASE_URL`, private `OPERATOR_EMAIL`/`OPERATOR_PASSWORD`, optional `OPERATOR_TEMPORARY_PASSWORD=true`, and an independent 32–128 character `RUNTIME_DATABASE_PASSWORD`. This command refuses unrelated populated schemas, applies checksummed migrations, binds the empty database, bootstraps the operator without resetting existing credentials, grants the restricted `reachaid_app` login, and verifies its actual connection. It prints `PILOT_READY` only after success. Repeated execution preserves existing passwords and rejects an incorrect runtime secret. Delete the completed setup service; the web service must never receive its migration-owner or bootstrap credentials.
-4. Configure the web service privately: `APP_ENV=production`, `RELEASE_STATE=pilot`, `DEMO_MODE=false`, the runtime-only `DATABASE_URL`, `DATABASE_PRIVATE_NETWORK=true`, independent `RATE_LIMIT_SECRET` and base64 32-byte `MFA_ENCRYPTION_KEY`, `MAIL_PROVIDER=capture`, `PUBLIC_REGISTRATION=false`, `WEB_DIR=/app/web`, `LISTEN_ADDR=0.0.0.0:8080`. Email capture supports a closed operator pilot only; live recovery remains unavailable until a verified sender is configured. Do not enable public registration or pretend mail was sent.
-5. Generate the included Railway service domain for target port 8080 and set its exact HTTPS URL as `PUBLIC_ORIGIN`. Set `/health/ready` as the health check, one replica, at most 0.5 GB RAM/one vCPU, and bounded failure retries. App sleeping can reduce pilot usage; measure database usage and cold starts. A database or mail worker that stays active can consume the monthly credit even with little traffic.
-6. Sign in at `/login/`. If an initial temporary password was supplied, set `OPERATOR_TEMPORARY_PASSWORD=true` **only in the bootstrap job**. It is stored as an Argon2id hash. Password replacement is optional: retain the existing password or choose a new passphrase in `/dashboard/security/`. Authenticator enrollment is available either way. Save the recovery codes privately. `/admin/` remains protected by MFA and recent authentication on the hosted application.
-7. Verify HTTPS, empty real directory, secure cookies, admin boundaries and persistence across an application restart. Complete [the deployment plan](../production/DEPLOYMENT-PLAN.md) for independent backups, external monitoring, verified mail and approved real providers before any public launch. Record the actual Railway URL and restore evidence privately after those actions succeed.
+Obtain the scoped token in Railway's project settings. Store it directly in GitHub, never in chat, Git, workflow inputs or logs. Do not supply an account-wide API token or database credentials. The current GitHub connection cannot configure secrets on the owner's behalf.
 
-Re-running bootstrap promotes the explicitly selected existing account but never changes its password. Initial-password advice can be dismissed using “Keep my current password”; it does not block authorized directory/provider access or MFA setup. Administrator role, MFA and recent-authentication checks remain enforced. Choosing to change a password revokes every session and outstanding password-reset link; keeping it does not. No account email, password or password hash is embedded in tracked source or frontend assets.
+Retain existing environment protections and required reviewers where supported. Restrict deployment branches to `main`. Inspect any Railway GitHub autodeploy trigger and disable an independent trigger that would deploy before checks, using the existing service settings. Preserve its source connection and runtime settings. The Actions upload replaces an obsolete source pin for that deployment without creating a service.
 
-Railway's old `railway.json`/`railway.toml` configuration is [deprecated and unavailable to new services](https://docs.railway.com/infrastructure-as-code). Use the connected service tools/dashboard for this deployment or review Railway's current IaC plan for a dedicated project. Never apply a whole-project IaC file to an unrelated existing project.
+## Release flow
+
+1. Open or update a PR. `ReachAid checks` runs frontend lint/type/unit/build checks, Go race/integration/vet checks with isolated PostGIS, browser regressions, production dependency audit, secret-pattern scanning, Go vulnerability scanning and container/TLS/restart/restore checks. PR jobs receive no Railway token.
+2. Merge only after all checks and applicable reviews pass. A push to `main` starts **Deploy production**, selects its exact full SHA, confirms it belongs to `main`, and reruns the same reusable checks. Environment protections apply before deployment.
+3. The production job requires existing target IDs and scoped authorization, installs official `@railway/cli@5.71.0` only in the runner's temporary directory, and verifies the project ID, production environment ID and `reachaid` service ID/name before upload. Missing configuration fails clearly.
+4. The frontend and embedded Go release identity come from one manifest in one Docker build. CLI uploads include generated `release-metadata.json`, so Railway needs no `.git` directory. Native GitHub source builds can supply `RAILWAY_GIT_COMMIT_SHA` as a Docker build argument. Runtime variables cannot relabel the compiled backend.
+5. After the CLI exits, read-only HTTPS checks poll for up to 15 minutes. Both health endpoints must pass. `/api/v1/version` and `/release.json` must match the selected SHA and `reachaid-<full SHA>` identifier. Login scripts must load with expected HTTPS headers, and anonymous security/admin requests must stay 401. An upload or green build alone is insufficient; inspect the Actions summary and failed step.
+
+The workflow serializes releases and does not cancel a running deployment. It never runs migrations, bootstraps accounts, resets passwords, changes billing, creates infrastructure or opens registration. Existing startup/migration validation remains intact. Schema changes need a separate reviewed migration/recovery procedure.
+
+## Retry and rollback
+
+In **Actions → Deploy production → Run workflow**, choose branch `main`. Leave `revision` empty for the dispatch commit, or supply a full previously merged SHA. Other branches, abbreviated SHAs and revisions outside `main` are rejected. The selected revision is retested; it must include release-manifest support to pass live verification.
+
+For older releases without this support, use the existing Railway dashboard's previous successful deployment, verify health and record its actual deployment ID/source. Do not recreate a database or reset an account as rollback. A code rollback does not reverse schema/data changes. See [backup and restore](backup-and-restore.md).
+
+After live release verification, perform the owner's credentialed sign-in/MFA checks in [login recovery](../production/LOGIN-SECURITY-RECOVERY.md). See [deployment status](../production/DEPLOYMENT-STATUS.md) for measured evidence and outstanding access.
+
+References: [Railway project tokens](https://docs.railway.com/cli/deploying), [explicit CLI deployment targets](https://docs.railway.com/cli/up), [Docker build arguments](https://docs.railway.com/builds/dockerfiles).

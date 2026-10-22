@@ -15,5 +15,6 @@ coverage/
 
 __pycache__/
 *.pyc
+apps/web/public/release.json
 !.env.staging.example
 !.env.production.example

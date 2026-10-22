@@ -2,6 +2,7 @@ package platform
 
 import (
 	"encoding/json"
+	"errors"
 	"github.com/jackc/pgx/v5"
 	"net/http"
 	"reachaid/api/internal/auth"
@@ -18,6 +19,10 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 	if path == "auth/me" && r.Method == "GET" {
 		u, e := s.user(r)
 		if e != nil {
+			var failure apiError
+			if !errors.As(e, &failure) || failure.Status != 401 {
+				return e
+			}
 			respond(w, 200, map[string]any{"user": nil})
 			return nil
 		}
@@ -96,6 +101,9 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, path string) e
 		var id, hash string
 		var suspended bool
 		e := s.DB.QueryRow(ctx, "SELECT id::text,password_hash,suspended FROM users WHERE email=$1", em).Scan(&id, &hash, &suspended)
+		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+			return bad(503, "Account services are temporarily unavailable. Please retry in a moment.")
+		}
 		if e != nil {
 			hash = s.dummyHash
 		}

@@ -29,7 +29,8 @@ export RATE_LIMIT_SECRET='isolated-container-check-rate-secret-32'
 export MFA_ENCRYPTION_KEY='bW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW0='
 export MAIL_PROVIDER=capture PUBLIC_REGISTRATION=false DATABASE_PRIVATE_NETWORK=true
 export OPERATOR_EMAIL=operator@example.test OPERATOR_PASSWORD='isolated-container-operator-passphrase'
-docker build -t "$image" .
+revision="$(git rev-parse HEAD)"
+docker build --build-arg SOURCE_REVISION="$revision" -t "$image" .
 docker network create "$network" >/dev/null
 docker run -d --name "$db" --network "$network" -e POSTGRES_PASSWORD -e POSTGRES_USER=reachaid_owner -e POSTGRES_DB=reachaid_container_test postgis/postgis:16-3.4 >/dev/null
 for attempt in $(seq 1 60); do if docker exec "$db" pg_isready -h 127.0.0.1 -U reachaid_owner -d reachaid_container_test >/dev/null; then break; fi; sleep 1; done
@@ -61,6 +62,15 @@ for attempt in $(seq 1 60); do if fetch -f "$PUBLIC_ORIGIN/health/ready" > "$scr
 fetch -f "$PUBLIC_ORIGIN/health/ready"
 fetch -f "$PUBLIC_ORIGIN/" > "$scratch/home.html"
 fetch -f "$PUBLIC_ORIGIN/api/v1/services" > "$scratch/services.json"
+fetch -f "$PUBLIC_ORIGIN/api/v1/version" > "$scratch/version.json"
+fetch -f "$PUBLIC_ORIGIN/release.json" > "$scratch/release.json"
+python3 - "$scratch/version.json" "$scratch/release.json" "$revision" <<'PY'
+import json,sys
+for path in sys.argv[1:3]:
+    release=json.load(open(path))
+    assert release['git_sha']==sys.argv[3], 'Container revision mismatch'
+    assert release['release_id']=='reachaid-'+sys.argv[3], 'Container release mismatch'
+PY
 python3 - "$scratch/services.json" <<'PY'
 import json,sys
 assert json.load(open(sys.argv[1]))['total']==0,'Production directory contains fixtures'

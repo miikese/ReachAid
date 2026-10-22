@@ -1,4 +1,12 @@
-# ReachAid continuation — 21 October 2026
+# ReachAid continuation — 22 October 2026
+
+## Current login/deployment recovery
+
+PR #4 (`fix/auth-security-recovery`) was open and unmerged on inspection; its original head passed all three CI jobs. This increment extends it with authentication outage/timeout recovery, optional-password/MFA navigation, browser regressions, a public build revision manifest and a tested GitHub-hosted production deployment workflow. See [login recovery](production/LOGIN-SECURITY-RECOVERY.md) and [runner-only deployment](operations/railway.md).
+
+Live read-only health checks pass. The old version endpoint reports only `0.2.0`/production; its exact current SHA remains unverified. Railway's connection requires reauthentication. No new code is claimed live and no production account/password/database, infrastructure or billing was changed. Configure GitHub's production environment with the existing target IDs and scoped `RAILWAY_TOKEN`; current GitHub tools cannot supply these. Complete checks/reviews before merging, then verify the actual host.
+
+The following sections preserve 21 October history; their branch/commit/deployment references are historical. Use current GitHub and host evidence for release decisions.
 
 ## Current deployment
 

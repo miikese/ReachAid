@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reachaid/api/internal/auth"
+	"reachaid/api/internal/buildinfo"
 	"strconv"
 	"strings"
 	"sync"
@@ -145,7 +146,10 @@ func (s *Server) user(r *http.Request) (User, error) {
 	// password_change_required=false in the API for older clients.
 	e = s.DB.QueryRow(r.Context(), "SELECT u.id::text,u.email,u.name,u.role,u.email_verified,s.csrf,s.reauthenticated_at,s.mfa_authenticated,s.created_at,s.expires_at,u.pilot_access,u.password_change_required FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.expires_at>now() AND NOT u.suspended", digest(c.Value)).Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Verified, &u.CSRF, &u.Reauth, &u.MFA, &u.SessionCreated, &u.SessionExpires, &u.Pilot, &u.PasswordChangeRecommended)
 	if e != nil {
-		return u, bad(401, "Your session has expired. Please sign in again.")
+		if errors.Is(e, pgx.ErrNoRows) {
+			return u, bad(401, "Your session has expired. Please sign in again.")
+		}
+		return u, bad(503, "Account services are temporarily unavailable. Please retry in a moment.")
 	}
 	return u, nil
 }
@@ -216,6 +220,9 @@ func (s *Server) Handler() http.Handler {
 			http.ServeFile(w, r, filepath.Join(s.Config.StaticDir, "404.html"))
 			return
 		}
+		if filepath.Ext(actual) == ".html" || path == "/release.json" || path == "/sw.js" {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		http.ServeFile(w, r, actual)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -271,7 +278,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	if path == "version" && r.Method == "GET" {
-		respond(w, 200, map[string]string{"version": "0.2.0", "release": s.Config.Env})
+		respond(w, 200, map[string]string{"version": "0.2.0", "release": s.Config.Env, "git_sha": buildinfo.Release.GitSHA, "release_id": buildinfo.Release.ReleaseID})
 		return nil
 	}
 	if strings.HasPrefix(path, "auth/") || strings.HasPrefix(path, "users/me") {
