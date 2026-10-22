@@ -127,11 +127,20 @@ export function AuthForm({ page }: { page: string }) {
               }
               if (!forgot && !reset && !verify) {
                 await refresh();
-                const security = await api<{
+                // A security-status outage must not strand a successfully
+                // signed-in user on the login form. The backend still enforces
+                // MFA and recent reauthentication for privileged operations.
+                let security: {
                   mfa_required: boolean;
                   mfa_enabled: boolean;
                   is_operator: boolean;
-                }>("auth/security");
+                };
+                try {
+                  security = await api<typeof security>("auth/security");
+                } catch {
+                  router.push("/dashboard/");
+                  return;
+                }
                 if (security.mfa_required || security.mfa_enabled) {
                   router.push("/dashboard/security/");
                   return;
