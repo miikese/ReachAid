@@ -25,13 +25,28 @@ export default function Security() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(true);
   const load = useCallback(async () => {
-    if (user) setStatus(await api<Status>("auth/security"));
+    if (!user) return;
+    setStatusLoading(true);
+    setError("");
+    try {
+      setStatus(await api<Status>("auth/security"));
+    } catch (e) {
+      setStatus(null);
+      setError(
+        e instanceof Error && e.message === "Failed to fetch"
+          ? "ReachAid could not connect to the account security service. Your password has not been changed. Retry once the service is available."
+          : e instanceof Error
+            ? e.message
+            : "Unable to load account security settings.",
+      );
+    } finally {
+      setStatusLoading(false);
+    }
   }, [user]);
   useEffect(() => {
-    Promise.resolve()
-      .then(load)
-      .catch((e) => setError(e.message));
+    Promise.resolve().then(load);
   }, [load]);
   if (!user)
     return (
@@ -93,6 +108,22 @@ export default function Security() {
       </nav>
       {message && <Notice>{message}</Notice>}
       {error && <Notice error>{error}</Notice>}
+      {statusLoading && !status && (
+        <p role="status">Loading your account security status…</p>
+      )}
+      {!statusLoading && !status && (
+        <div className="form-card">
+          <h2>Account security is temporarily unavailable</h2>
+          <p>
+            You are not required to change your password to fix a connection
+            error. Privileged operations still require MFA and reauthentication.
+          </p>
+          <button className="button secondary" onClick={() => void load()}>
+            Retry loading security settings
+          </button>{" "}
+          <Link href="/dashboard/">Return to account dashboard</Link>
+        </div>
+      )}
       {status && (
         <p>
           {status.active_sessions} active sessions · Authenticator{" "}
@@ -129,6 +160,7 @@ export default function Security() {
           </form>
         </div>
       )}
+      {status && (<>
       <section className="form-card">
         <h2>Change password (optional)</h2>
         <p>
@@ -317,6 +349,7 @@ export default function Security() {
           </button>
         </form>
       </section>
+      </>)}
     </div>
   );
 }
