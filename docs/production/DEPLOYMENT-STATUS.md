@@ -4,7 +4,11 @@
 
 The existing host returned 200 for liveness, readiness, version, anonymous session and configuration checks on 22 October. Anonymous `/api/v1/auth/security` returned the expected 401. The old version endpoint has no Git SHA: **the current deployed revision and authenticated owner access remain unverified**. Railway's connection requires reauthentication, preventing source-pin/log inspection. The initial release ID below is historical evidence, not a current-version claim.
 
-PR #4 was open and unmerged on inspection; its original head passed [CI](https://github.com/miikese/ReachAid/actions/runs/39795445174). This work extends it with regression tests and [GitHub-hosted deployment](../operations/railway.md), including matching frontend/backend release identity and live verification. A push or green CI does not establish deployment. No production account/password/database, billing or infrastructure changes were made.
+PR [#4](https://github.com/miikese/ReachAid/pull/4) is now merged as `f728cbe243a1733ef53cd545fc79c4704eee5934`. Both [PR validation](https://github.com/miikese/ReachAid/actions/runs/39801246429) and the merged revision's three checks passed, including all 17 browser scenarios, Go race/integration/vet, frontend build, vulnerability scanning and container/TLS/cookie/restart/restore validation.
+
+The [production workflow](https://github.com/miikese/ReachAid/actions/runs/39806688134) failed before deployment with `Configure RAILWAY_PROJECT_ID for the existing Railway service in GitHub's production environment.` The deployment job also received empty `RAILWAY_ENVIRONMENT_ID`, `RAILWAY_SERVICE_ID` and `RAILWAY_TOKEN`. There was no upload or production mutation. The live host still returns 404 for `/release.json`; the new revision is **not verified live**.
+
+Configure the four fields using the [GitHub-hosted deployment runbook](../operations/railway.md), then rerun **Deploy production** for the merged SHA. Railway's ChatGPT connection still returns an authentication error despite the owner's reconnection report. The plugin is installed/enabled, but current tools cannot renew its authorization or write GitHub secrets. No local Railway install or infrastructure replacement resolves that access boundary. No production account/password/database, billing or infrastructure changes were made.
 
 ## Historical deployment inventory (21 October)
 

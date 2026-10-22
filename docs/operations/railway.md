@@ -17,6 +17,8 @@ In the existing repository's **Settings → Environments → production**, confi
 
 Obtain the scoped token in Railway's project settings. Store it directly in GitHub, never in chat, Git, workflow inputs or logs. Do not supply an account-wide API token or database credentials. The current GitHub connection cannot configure secrets on the owner's behalf.
 
+**Verified 22 October:** [run 39806688134](https://github.com/miikese/ReachAid/actions/runs/39806688134) passed every application/security/container check for merged revision `f728cbe243a1733ef53cd545fc79c4704eee5934`, then stopped before upload because these four values were empty in the deployment job. After configuring them, use **Actions → Deploy production → Run workflow**, choose `main`, and enter that full SHA. This deploys the already reviewed application revision; documentation-only status updates do not need a new application release. A reconnect of Railway's GitHub source is separate from authorization of the Railway app used by this chat.
+
 Retain existing environment protections and required reviewers where supported. Restrict deployment branches to `main`. Inspect any Railway GitHub autodeploy trigger and disable an independent trigger that would deploy before checks, using the existing service settings. Preserve its source connection and runtime settings. The Actions upload replaces an obsolete source pin for that deployment without creating a service.
 
 ## Release flow

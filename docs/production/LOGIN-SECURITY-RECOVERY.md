@@ -4,6 +4,8 @@
 
 PR [#4](https://github.com/miikese/ReachAid/pull/4), `fix/auth-security-recovery`, was open and unmerged on inspection. Its original head `5bba1711637583d97a9cd7482d5bc521346e1273` passed [ReachAid checks](https://github.com/miikese/ReachAid/actions/runs/39795445174). This increment extends that PR; verify its latest head and checks before merging.
 
+**Latest result:** PR #4 has since merged into `main` as `f728cbe243a1733ef53cd545fc79c4704eee5934` after all checks passed. The merged revision also passed all three CI jobs and all 17 browser scenarios. Its [production run](https://github.com/miikese/ReachAid/actions/runs/39806688134) stopped before upload because GitHub's production environment has no Railway project/environment/service IDs or scoped token. The existing Railway app connection still rejects authorization after the reported reconnection. Configure the four fields in the [deployment runbook](../operations/railway.md), then rerun for that SHA. The repair is merged; it is not verified live.
+
 Read-only checks against https://reachaid-production.up.railway.app returned:
 
 | Request without a session | Observed result |
